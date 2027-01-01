@@ -9,8 +9,14 @@ const errText = (err) => (typeof err === 'string' ? err : err?.message || JSON.s
 function bindHealth (bot) {
   if (bot.__qqBotHealthBound) return
   bot.__qqBotHealthBound = true
-  const touch = (patch) =>
-    Object.assign(bot.health, typeof patch === 'function' ? patch() : patch, { updatedAt: now() })
+  const touch = (patch) => {
+    try {
+      const patchObj = typeof patch === 'function' ? patch(bot.health) : patch
+      Object.assign(bot.health, patchObj, { updatedAt: now() })
+    } catch (err) {
+      logger.debug?.(`[QQBot] 健康状态更新忽略异常: ${err.message}`)
+    }
+  }
 
   const receiver = bot.sdk.receiver || bot.sdk.sessionManager?.receiver
   if (receiver?.on) {
@@ -59,6 +65,20 @@ function patchBus (sdk, opts, domain) {
 }
 
 // 常见易触发 4014(intent无权限) 的受限订阅：GUILD_MEMBERS(成员)、MESSAGE_AUDIT(审核)、GUILD_MESSAGES(私域全量频道消息)
+const mapStoreCache = new Map()
+function getMapsOnce (adapter, id) {
+  let p = mapStoreCache.get(id)
+  if (!p) {
+    p = Promise.all([
+      adapter.getFriendMap(id),
+      adapter.getGroupMap(id),
+      adapter.getMemberMap(id),
+    ]).then(([fl, gl, gml]) => ({ fl, gl, gml }))
+    mapStoreCache.set(id, p)
+  }
+  return p
+}
+
 export const INTENT_PROFILE_LABELS = [
   '完整默认 intents',
   '精简 intents（去除成员/审核订阅，私域全量频道消息降级公域）',
@@ -117,6 +137,7 @@ export async function connect (ctx, token, profileIndex = null) {
   const sdk = createBot(opts)
   if (config.bus?.[id]) patchBus(sdk, opts, config.bus[id])
 
+  const mapsPromise = getMapsOnce(adapter, id)
   Bot[id] = {
     adapter,
     sdk,
@@ -161,14 +182,13 @@ export async function connect (ctx, token, profileIndex = null) {
     getFriendMap () {
       return this.fl
     },
-    fl: await adapter.getFriendMap(id),
+
     pickMember: (gid, uid) => adapter.pickMember(id, gid, uid),
     pickGroup: (gid) => adapter.pickGroup(id, gid),
     getGroupMap () {
       return this.gl
     },
-    gl: await adapter.getGroupMap(id),
-    gml: await adapter.getMemberMap(id),
+
     dau: new Dau(id, adapter.sep, config.dauDB),
     callback: {},
     health: {
@@ -206,6 +226,11 @@ export async function connect (ctx, token, profileIndex = null) {
     }
   }
 
+  const maps = await mapsPromise
+  bot.fl = maps.fl
+  bot.gl = maps.gl
+  bot.gml = maps.gml
+
   bindHealth(bot)
   try {
     await bot.login()
@@ -218,7 +243,6 @@ export async function connect (ctx, token, profileIndex = null) {
     if (isIntentDenied && activeProfile < MAX_INTENT_PROFILE) {
       const nextProfile = activeProfile + 1
       const msg = `机器人 ${id} 订阅 intent 无权限(4014)，自动降级为「${INTENT_PROFILE_LABELS[nextProfile]}」重试`
-      logger.warn?.(`[QQBot] ${msg}`)
       Bot.makeLog('warn', msg, id)
       return connect(ctx, token, nextProfile)
     }
