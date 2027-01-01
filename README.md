@@ -7,7 +7,7 @@
 [![Yunzai](https://img.shields.io/badge/Framework-TRSS--Yunzai%203.x-12B7F5?style=flat-square)](https://github.com/TimeRainStarSky/Yunzai)
 [![Runtime](https://img.shields.io/badge/Node.js-%3E%3D%2018-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Panel](https://img.shields.io/badge/Panel-Guoba--Plugin-FF6A00?style=flat-square)](https://github.com/guoba-yunzai/guoba-plugin)
-[![SDK](https://img.shields.io/badge/SDK-qq--official--bot%401.0.3-blue?style=flat-square)](https://www.npmjs.com/package/qq-official-bot)
+[![SDK](https://img.shields.io/badge/SDK-qq--official--bot%401.3.6-blue?style=flat-square)](https://www.npmjs.com/package/qq-official-bot)
 
 支持 **QQ 群聊 / 单聊（C2C）/ 频道 / 频道私聊**，提供 Markdown 多模式发送、图片压缩与多图床上传、文件分片上传、DAU/调用统计，以及 **Guoba-Plugin（锅巴）可视化配置面板**。
 
@@ -93,6 +93,18 @@ npm install
   #QQBot设置114:514:1919:810:1:1
   ```
   再次发送相同字符串则删除该账号（删除后重启生效）。
+- **方式 D：扫码自动登录（推荐免填密钥）**  
+  在群聊/私聊中（默认需主人权限）发送：
+  ```text
+  #QQBot扫码登录
+  ```
+  插件会回复一张 QQ 官方授权二维码图片（并附扫码链接，同时在服务器终端打印 ASCII 二维码备用）。用手机 QQ 扫码确认后：
+  - 自动解密拿到 `AppID` / `AppSecret`（协议来自腾讯官方 `@tencent-connect/qqbot-connector` 与 `dsh-qqbot` 绑定状态机，已内嵌实现，无外部新依赖）；
+  - 自动通过 QQ 接口查询机器人信息补齐账号 ID，按现有配置规范生成 `QQ号:AppID:qrcode:AppSecret:1:1` 账号串（SDK 用 AppSecret OAuth 鉴权，`qrcode` 仅作占位标记）；
+  - **自动写入 `config/QQBot.yaml`（保留注释、原子写入、权限 0600）并立即连接上线**；同 AppID 重复扫码会原地更新 Secret，保留原有开关参数；
+  - 二维码过期自动刷新并推送新码，**5 分钟未完成自动结束**；中途可发送 **`#QQBot取消扫码`** 终止，也可发送 `#QQBot扫码登录` 重新发起（自动替换旧任务）。  
+  若已在群聊绑定过同 AppID 账号，优先更新原条目。
+
 - **方式 C：手动修改 YAML**  
   编辑 `config/QQBot.yaml` 的 `token` 数组（文件内有每段含义注释），然后重启 Yunzai。
 
@@ -113,6 +125,15 @@ npm install
 | **统计与过滤**      | `dauDB` 单选按钮组、调用/用户统计开关、按机器人配置过滤文本的 `GTags` 标签列表及快捷说明按钮                                                                            |
 | **状态与维护**      | 目标 QQ 输入框（`panel.actionUin`）、连接状态只读快照（`panel.statusText`）以及重连、状态查询、DAU 摘要、重载配置等 `GButtons` 按钮                                     |
 
+### 锅巴面板扫码添加 QQBot
+
+在 **「账号与连接」→「扫码添加 QQBot」** 卡片中，无需手动输入 `AppID` / `AppSecret` 即可完成添加：
+
+1. 点击 **「扫码添加机器人」**：后端创建（或复用当前未完成的）扫码会话，并尝试在服务器默认浏览器弹出扫码页；远程服务器环境可点击 **「生成扫码链接（远程复制）」**，将提示中的链接复制到本地浏览器打开（也可直接打开「扫码页面地址」框中的固定地址）。
+2. 扫码页展示 QQ 官方授权二维码，页面**每秒自动同步状态**：二维码过期自动刷新、点击「刷新二维码」手动换码；用手机 QQ 扫码确认后页面会实时显示 **「绑定成功 · 已上线」**（展示机器人昵称、QQ 号与 AppID，永不显示 AppSecret）。
+3. 成功后插件会自动：查询机器人昵称与 QQ 号 → 原地更新同 AppID 旧凭据或新增到 `config.token`（保留原开关位）→ 以原子写入并保留 YAML 注释方式保存到 `config/QQBot.yaml`（权限 `0600`）→ 自动连接上线。
+4. 面板上的 **「查询扫码状态」「取消扫码任务」** 按钮和只读的「扫码任务状态」输入框也可随时查看/终止任务。扫码会话 5 分钟超时自动结束，链接携带随机 `key` 防伪。
+
 ### 保存与生效规则
 
 - **不丢注释**：面板保存通过 YAML AST 按路径写入 `config/QQBot.yaml`，保留默认模板和所有已有的中文注释，也不会覆盖面板未涉及的其他自定义键。
@@ -132,6 +153,8 @@ npm install
 | `#QQBot帮助` / `#QQBotHelp`       | `#QQBot帮助`                                                      | 查看带按钮的帮助卡片与当前图片上传状态                                                 |
 | `#QQBot账号`                      | `#QQBot账号`                                                      | 列出已配置的机器人账号（脱敏与否请注意发送群环境）                                     |
 | `#QQBot设置` + 账号串             | `#QQBot设置114:514:1919:810:1:1`                                  | 添加并立即连接一个账号；重复发送则删除（重启后移除配置）                               |
+| `#QQBot扫码登录` | `#QQBot扫码登录` | 生成官方绑定二维码，手机 QQ 扫码后自动获取凭据、保存并连接上线（二维码自动刷新，5 分钟超时） |
+| `#QQBot取消扫码` | `#QQBot取消扫码` | 取消当前正在进行的扫码登录任务 |
 | `#QQBot设置` + 开关名 + 开启/关闭 | `#QQBot设置按钮回调开启`                                          | 切换开关：`二维码`、`按钮回调`、`转换`、`转图片`、`调用统计`、`用户统计`               |
 | `#QQBotMD` + 机器人QQ + `:` + 值  | `#QQBotMD114:raw`<br>`#QQBotMD114:legacy`<br>`#QQBotMD114:123456` | 设置某机器人模式：`raw` 原生 MD、`legacy` 普通消息、或模板 ID                          |
 | `#QQBot图片限制` + 数字           | `#QQBot图片限制0.5`                                               | 设置图片压缩大小上限（MB），需 `sharp` 可用                                            |

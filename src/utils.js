@@ -1,49 +1,49 @@
-import fs from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { randomUUID } from "node:crypto";
+import fs from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { randomUUID } from 'node:crypto'
 
-export { default as Runtime } from "../../../lib/plugins/runtime.js";
-export { default as Handler } from "../../../lib/plugins/handler.js";
-export { default as puppeteer } from "../../../lib/puppeteer/puppeteer.js";
+export { default as Runtime } from '../../../lib/plugins/runtime.js'
+export { default as Handler } from '../../../lib/plugins/handler.js'
+export { default as puppeteer } from '../../../lib/puppeteer/puppeteer.js'
 
-export const srcDir = dirname(fileURLToPath(import.meta.url));
-export const pluginPath = join(srcDir, "..");
+export const srcDir = dirname(fileURLToPath(import.meta.url))
+export const pluginPath = join(srcDir, '..')
 
-export function getTime(offsetDays = 0) {
-  const now = new Date();
-  now.setHours(now.getHours() + 8);
-  if (offsetDays) now.setDate(now.getDate() + offsetDays);
-  return now.toISOString().slice(0, 10);
+export function getTime (offsetDays = 0) {
+  const now = new Date()
+  now.setHours(now.getHours() + 8)
+  if (offsetDays) now.setDate(now.getDate() + offsetDays)
+  return now.toISOString().slice(0, 10)
 }
 
-export async function importJS(relPath, exportName = "default") {
+export async function importJS (relPath, exportName = 'default') {
   try {
-    const mod = await import(pathToFileURL(join(pluginPath, relPath)).href);
-    return exportName ? mod[exportName] : mod;
+    const mod = await import(pathToFileURL(join(pluginPath, relPath)).href)
+    return exportName ? mod[exportName] : mod
   } catch {
-    return false;
+    return false
   }
 }
 
-export async function importTemplate(name) {
-  for (const dir of ["src/template", "Model/template"]) {
-    const val = await importJS(`${dir}/${name}.js`);
-    if (val !== false && val !== undefined) return val;
+export async function importTemplate (name) {
+  for (const dir of ['src/template', 'Model/template']) {
+    const val = await importJS(`${dir}/${name}.js`)
+    if (val !== false && val !== undefined) return val
   }
-  return false;
+  return false
 }
 
-export function templateFilePath(name) {
-  for (const dir of ["src/template", "Model/template"]) {
-    const p = join(pluginPath, dir, `${name}.js`);
-    if (fs.existsSync(p)) return p;
+export function templateFilePath (name) {
+  for (const dir of ['src/template', 'Model/template']) {
+    const p = join(pluginPath, dir, `${name}.js`)
+    if (fs.existsSync(p)) return p
   }
-  return join(pluginPath, "src/template", `${name}.js`);
+  return join(pluginPath, 'src/template', `${name}.js`)
 }
 
-export function splitMarkDownTemplate(text) {
-  const rand = randomUUID();
+export function splitMarkDownTemplate (text) {
+  const rand = randomUUID()
   for (const reg of [
     /(!?\[.*?\])(\s*\(.*?\))/g,
     /(\[.*?\])(\[.*?\])/g,
@@ -54,18 +54,18 @@ export function splitMarkDownTemplate(text) {
     /^(#)/g,
     /(``)(`)/g,
   ]) {
-    text = text.replace(reg, (match, ...groups) => groups.slice(0, -2).join(rand));
+    text = text.replace(reg, (match, ...groups) => groups.slice(0, -2).join(rand))
   }
-  return text.split(rand);
+  return text.split(rand)
 }
 
-export function getMustacheTemplating(template, context) {
+export function getMustacheTemplating (template, context) {
   try {
-    return new Function("context", `with(context){return \`${template.replace(/\{\{([^}]+)\}\}/g, "${$1}")}\`;}`)(
+    return new Function('context', `with(context){return \`${template.replace(/\{\{([^}]+)\}\}/g, '${$1}')}\`;}`)(
       context,
-    ).replace(/\n/g, "\r");
+    ).replace(/\n/g, '\r')
   } catch (err) {
-    logger.error(`[QQBot] 模板表达式解析失败：${err.message}`);
-    return "";
+    logger.error(`[QQBot] 模板表达式解析失败：${err.message}`)
+    return ''
   }
 }

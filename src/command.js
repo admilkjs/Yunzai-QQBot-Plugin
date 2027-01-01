@@ -145,6 +145,8 @@ export const RULES = [
   [/^#q+bot(帮助|help)$/i, 'help'],
   [/^#q+bot账号$/i, 'List'],
   [/^#q+bot设置[0-9]+:[0-9]+:.+:.+:[01]:[01]$/i, 'Token'],
+  [/^#q+bot扫码(登录|登陆)$/i, 'QRLogin'],
+  [/^#q+bot取消扫码$/i, 'QRCancel'],
   [/^#q+botm(ark)?d(own)?[0-9]+:/i, 'Markdown'],
   [/^#q+bot图片限制.+$/i, 'ImageLength'],
   [new RegExp(`^#q+bot设置(${Object.keys(setMap).join('|')})\\s*(开启|关闭)$`, 'i'), 'Setting'],

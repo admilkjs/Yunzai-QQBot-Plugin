@@ -1,286 +1,123 @@
-﻿<!DOCTYPE html>
-<html>
-
+<!DOCTYPE html>
+<html lang="zh-CN">
 <head>
-  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
-  <link rel="shortcut icon" href="#" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=1280" />
+  <title>QQBot DAU 数据报告</title>
+  <link rel="stylesheet" type="text/css" href="{{pluResPath}}html/dashboard.css" />
   <link rel="stylesheet" type="text/css" href="{{pluResPath}}html/DAU/DAU.css" />
-  <link rel="preload" href="{{pluResPath}}script/g2plot.min.js" as="script" />
-  <link rel="preload" href="{{pluResPath}}font/tttgbnumber.ttf" as="font">
-  <link rel="preload" href="{{pluResPath}}font/ruizizhenyan.ttf" as="font">
-  <link rel="preload" href="{{pluResPath}}html/DAU/img/bg.webp" as="image">
 </head>
-
-<body class="bg">
+<body>
   <div class="container" id="container">
-    <div class="title-box">
-      <div class="info">
-        <!-- <div class="uid"></div> -->
-        <div class="month">
-          <img class="avatar" src="{{avatar}}" />
-          {{nickname}} - QQBOTDAU
+    <header class="nav">
+      <div class="wordmark">QQBot 统计室</div>
+      <div class="nav-right">
+        <span class="mono" style="font-size:11px">DATE / {{date}}</span>
+        <span style="text-decoration: underline; text-underline-offset: 4px">DAU 数据报告</span>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div class="eyebrow">DAU &amp; Plugin Call Report</div>
+      <h1 class="display">一日活跃，四档成线。</h1>
+      <p class="lead">机器人活跃用户、收发消息与插件调用频率概览 · 统计日期 {{date}}</p>
+    </section>
+
+    <section class="line-field-card field-blue hero-banner" id="heroFieldCard">
+      <canvas id="heroLineField"></canvas>
+      <div class="field-layer">
+        <div class="field-top">
+          <span>Line Field · DAU</span>
+          <span class="mono">1 / 2 / 3 / 4 PX</span>
+        </div>
+        <div class="hero-inner">
+          <div class="hero-name">{{nickname}}</div>
+          <div class="hero-meta">
+            <div><div class="k">Total Users</div><div class="v">{{userNum}}</div></div>
+            <div><div class="k">Total Groups</div><div class="v">{{groupNum}}</div></div>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="data-box">
-      <div class="average">
-        <div class="head">最近{{totalDAU.days}}日平均DAU</div>
-        <div class="primogems">
-          <div class="icon-user"></div>
-          <div class="text">上行消息人数：{{totalDAU.user_count}}</div>
+    </section>
+
+    <section class="metric-grid">
+      {{each cards card}}
+      <div class="metric-card">
+        <div class="eyebrow">{{card.tag}} · metrics</div>
+        <h3>{{card.title}}</h3>
+        {{each card.rows row}}
+        <div class="metric-row">
+          <div class="metric-label">{{row.label}}</div>
+          <div class="metric-val">{{row.value}}</div>
         </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">上行消息群数：{{totalDAU.group_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-msg"></div>
-          <div class="text">上行消息量：{{totalDAU.receive_msg_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-send"></div>
-          <div class="text">下行消息量：{{totalDAU.send_msg_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">总群数：{{groupNum}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-user"></div>
-          <div class="text">总用户：{{userNum}}</div>
-        </div>
-      </div>
-      <div class="average">
-        <div class="head">今日DAU</div>
-        <div class="primogems">
-          <div class="icon-user"></div>
-          <div class="text">上行消息人数：{{todayDAU.user_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">上行消息群数：{{todayDAU.group_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-msg"></div>
-          <div class="text">上行消息量：{{todayDAU.receive_msg_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-send"></div>
-          <div class="text">下行消息量：{{todayDAU.send_msg_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">新增群数：{{todayDAU.group_increase_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">减少群数：{{todayDAU.group_decrease_count}}</div>
-        </div>
-      </div>
-      <div class="average">
-        <div class="head">昨日DAU</div>
-        <div class="primogems">
-          <div class="icon-user"></div>
-          <div class="text">上行消息人数：{{yesterdayDau.user_count||"-"}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">上行消息群数：{{yesterdayDau.group_count||"-"}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-msg"></div>
-          <div class="text">上行消息量：{{yesterdayDau.receive_msg_count||"-"}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-send"></div>
-          <div class="text">下行消息量：{{yesterdayDau.send_msg_count||"-"}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">新增群数：{{yesterdayDau.group_increase_count}}</div>
-        </div>
-        <div class="primogems">
-          <div class="icon-group"></div>
-          <div class="text">减少群数：{{yesterdayDau.group_decrease_count}}</div>
-        </div>
-      </div>
-    </div>
-    <div class="chart-box">
-      <div class="head">DAU {{monthly}}</div>
-      <div class="chart-info">
-        <div class="chartContainer" id="chartContainer-coldata"></div>
-      </div>
-    </div>
-    <div class="chart-box">
-      <div class="chart-info">
-        <div class="chartContainer" id="chartContainer-linedata"></div>
-      </div>
-    </div>
-    <div class="box">
-      <div id="chartContainer"></div>
-      <ul class="tooltip">
-        {{each group val}}
-        <li>
-          <i style="background: {{val.color}}"></i>
-          <span class="action"><em>{{val.name}}</em></span>
-          <span class="num"><em>{{val.num}}</em></span>
-          <span class="percent"><em>{{val.percent}}</em></span>
-        </li>
         {{/each}}
-      </ul>
-    </div>
+      </div>
+      {{/each}}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">DAU 活跃与消息趋势</div>
+        <div class="card-sub">{{monthly}}</div>
+      </div>
+      <div id="trendData" data-json="{{daus}}" hidden></div>
+      <div class="trend-chart" id="trendChart"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">插件调用占比 Top 10</div>
+        <div class="card-sub">按今日触发次数排序</div>
+      </div>
+      <div id="pieData" data-json="{{group_by}}" data-colors="{{color}}" hidden></div>
+      <div class="pie-layout">
+        <div class="pie-box" id="pieChart"></div>
+        <div>
+          <div class="legend-head">
+            <div>NO.</div>
+            <div>PLUGIN / METHOD</div>
+            <div style="text-align:right">COUNT</div>
+            <div style="text-align:right">SHARE</div>
+          </div>
+          <ul class="legend-list">
+            {{each group val i}}
+            <li class="legend-item">
+              <div class="legend-line">
+                <div class="legend-rank">{{i < 9 ? '0' + (i + 1) : (i + 1)}}</div>
+                <div class="legend-name" title="{{val.name}}">{{val.name}}</div>
+                <div class="legend-num">{{val.num}}</div>
+                <div class="legend-pct">{{val.percent}}</div>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width: {{val.percent}}"></div></div>
+            </li>
+            {{/each}}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footnote">
+      <div>来源 · <span class="mono">config / LevelDB / Redis</span> 本地统计归档，调用数按单消息函数维度去重。</div>
+      <div class="spec-strip">
+        <span class="bars" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></span>
+        <span class="mono">1px / 2px / 3px / 4px</span>
+        <span>一条路径，四档线宽</span>
+      </div>
+    </footer>
   </div>
-</body>
-<script type="text/javascript" src="{{pluResPath}}script/g2plot.min.js"></script>
-<script>
-  const { Pie } = G2Plot
-  const data = JSON.parse(`{{@ group_by}}`)
-  const piePlot = new Pie('chartContainer', {
-    renderer: 'svg',
-    animation: false,
-    data: data,
-    appendPadding: 20,
-    angleField: 'num',
-    colorField: 'name',
-    radius: 1,
-    innerRadius: 0.7,
-    color: JSON.parse(`{{@ color}}`),
-    label: {
-      type: 'inner',
-      offset: '-50%',
-      autoRotate: false,
-      style: {
-        textAlign: 'center',
-        fontFamily: 'tttgbnumber',
-        'fontSize': 48
-      },
-      formatter: ({ percent }) => {
-        percent = (percent * 100).toFixed(0)
-        return `${percent}%`
-      }
-    },
-    statistic: {
-      title: {
-        offsetY: -18,
-        content: '总计',
-        style: {
-          fontFamily: 'tttgbnumber',
-          'fontSize': 64
-        }
-      },
-      content: {
-        offsetY: -10,
-        style: {
-          fontFamily: 'tttgbnumber',
-          'fontSize': 96
-        }
-      }
-    },
-    legend: false
-  })
-  piePlot.render()
-</script>
-<script type="text/javascript" src="{{pluResPath}}script/g2plot.min.js"></script>
-<script>
-  const { DualAxes } = G2Plot
-  const daus = JSON.parse(`{{@ daus}}`)
-  const fontstyle = {
-    fontFamily: 'tttgbnumber',
-    fontSize: 14,
-    fontWeight: 300,
-  }
-  for (const ty of ['coldata', 'linedata']) {
-    const dualPlot = new DualAxes(`chartContainer-${ty}`, {
-      animation: false,
-      data: daus[ty],
-      xField: 'time',
-      yField: ['linecount', 'count'],
-      meta: {
-        time: {
-          alias: '日期',
-          formatter: (v) => v.slice(5)
-        }
-      },
-      xAxis: {
-        label: {
-          style: {
-            fill: 'black',
-            ...fontstyle
-          }
-        }
-      },
-      yAxis: {
-        linecount: {
-          label: {
-            style: fontstyle
-          }
-        },
-        count: {
-          label: {
-            style: fontstyle
-          }
-        }
-      },
-      geometryOptions: [
-        {
-          geometry: 'column',
-          isGroup: true,
-          seriesField: 'linename',
-          columnWidthRatio: 0.5,
-          color: ['#877c74', '#92928b'],
-          label: {
-            position: 'top',
-            visible: true,
-            offsetY: -10,
-            style: {
-              fontFamily: 'ruizizhenyan',
-              fontSize: 16,
-              fill: 'white',
-              fontWeight: 600,
-              stroke: '#626681',
-              lineWidth: 4,
-            }
-          }
-        },
-        {
-          geometry: 'line',
-          seriesField: 'name',
-          label: {
-            visible: true,
-            offsetY: -10,
-            style: {
-              fontFamily: 'ruizizhenyan',
-              fontSize: 18,
-              fontWeight: 400,
-              fill: 'white',
-              stroke: '#626681',
-              lineWidth: 4,
-            }
-          },
-          color: ['#D44000', '#FF7A00'],
-          lineStyle: {
-            lineWidth: 4
-          }
-        }
-      ],
-      legend: {
-        position: 'top',
-        itemName: {
-          style: {
-            ...fontstyle,
-            fontSize: 16
-          }
-        },
-        offsetY: -10,
-        itemHeight: 30
-      },
-      theme: {
-        styleSheet: {
-          fontFamily: 'ruizizhenyan',
-        }
-      }
+
+  <script src="{{pluResPath}}script/g2plot.min.js"></script>
+  <script src="{{pluResPath}}script/line-field.js"></script>
+  <script src="{{pluResPath}}script/dashboard-charts.js"></script>
+  <script>
+    LineField.mount(document.getElementById('heroLineField'), {
+      background: '#2152e7',
+      color: '#fafaf8',
+      cols: 112,
+      opacity: 0.5,
+      text: 'QQ DAU'
     })
-    dualPlot.render()
-  }
-</script>
+    QBDashboard.initCharts()
+  </script>
+</body>
 </html>

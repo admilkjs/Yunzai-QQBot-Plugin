@@ -5,6 +5,7 @@ import schedule from 'node-schedule'
 import { join } from 'node:path'
 import LevelStore from './level.js'
 import { getTime, pluginPath, puppeteer } from '../utils.js'
+import { pathToFileURL } from 'node:url'
 
 const ATTR = {
   receive_msg_count: '上行消息量',
@@ -14,9 +15,49 @@ const ATTR = {
   group_increase_count: '新增群数',
   group_decrease_count: '减少群数'
 }
-const COLORS = ['#FFD700', '#73a9c6', '#d56565', '#70b2b4', '#1E90FF', '#bd9a5a', '#739970', '#7a6da7', '#597ea0', '#FC0AD3', '#989598']
+const COLORS = ['#2152e7', '#202220', '#267dff', '#4d6fd6', '#8f9290', '#5d6f8f', '#b7bab2', '#2f3e5c', '#d0d3cb', '#505550']
 const CN_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']
 const cnNum = n => n <= 10 ? (n === 10 ? '十' : CN_DIGITS[n]) : n < 20 ? `十${CN_DIGITS[n - 10]}` : `${CN_DIGITS[Math.floor(n / 10)]}十${CN_DIGITS[n % 10] || ''}`
+const buildCards = (avg, today, yesterday, days) => {
+  const metricRows = (obj, spec, fallback = '-') => spec.map(([label, key, color]) => ({ label, color, value: obj && obj[key] !== undefined ? obj[key] : fallback }))
+  return [
+    {
+      title: `近${days}日平均`, tag: 'avg',
+      rows: metricRows(avg, [
+        ['上行人数均值', 'user_count', '#2152e7'],
+        ['上行群数均值', 'group_count', '#267dff'],
+        ['上行消息均值', 'receive_msg_count', '#4d6fd6'],
+        ['下行消息均值', 'send_msg_count', '#202220']
+      ]).concat([
+        { label: '累计总群数', value: avg.totalGroup ?? '-', color: '#686b64' },
+        { label: '累计总用户', value: avg.totalUser ?? '-', color: '#8f9290' }
+      ])
+    },
+    {
+      title: '今日实时数据', tag: 'today',
+      rows: metricRows(today, [
+        ['上行消息人数', 'user_count', '#2152e7'],
+        ['上行消息群数', 'group_count', '#267dff'],
+        ['上行消息量', 'receive_msg_count', '#4d6fd6'],
+        ['下行消息量', 'send_msg_count', '#202220'],
+        ['今日新增群数', 'group_increase_count', '#686b64'],
+        ['今日减少群数', 'group_decrease_count', '#8f9290']
+      ])
+    },
+    {
+      title: '昨日统计数据', tag: 'yesterday',
+      rows: metricRows(yesterday, [
+        ['上行消息人数', 'user_count', '#2152e7'],
+        ['上行消息群数', 'group_count', '#267dff'],
+        ['上行消息量', 'receive_msg_count', '#4d6fd6'],
+        ['下行消息量', 'send_msg_count', '#202220'],
+        ['昨日新增群数', 'group_increase_count', '#686b64'],
+        ['昨日减少群数', 'group_decrease_count', '#8f9290']
+      ])
+    }
+  ]
+}
+
 const newEntity = () => ({ receive_msg_count: 0, send_msg_count: 0, call_stats: { total: 0 } })
 const emptyStats = () => _.mapValues(_.fromPairs(Object.keys(ATTR).map(k => [k, 0])), v => v)
 
@@ -135,25 +176,31 @@ export default class Dau {
     if (!pro) return [lines.join('\n'), this.getButton(e.user_id)]
 
     const dir = join(process.cwd(), 'data', 'QQBotDAU', this.self_id)
-    if (!fs.existsSync(dir) || !fs.readdirSync(dir).length) return false
-    const monthFiles = fs.readdirSync(dir).map(f => f.replace('.json', ''))
+    const monthFiles = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.replace('.json', '')) : []
     const flat = Object.values(_.fromPairs(monthFiles.map(m => [m, this.readMonth(m)]))).flat().slice(-30)
-    avg.days = recent30.length ? cnNum(recent30.length) : 0
+    const monthlyData = this.monthlyDau(flat)
+    avg.days = recent30.length ? cnNum(recent30.length) : '无'
     const resPath = join(pluginPath, 'resources')
     const bot = Bot[this.self_id] || {}
+    const todayStats = await this.getStats()
     const img = await puppeteer.screenshot('DAU', {
       ...await this.callStat(Object.entries(this.call_stats || {}).sort((a, b) => b[1] - a[1]), true),
-      daus: JSON.stringify(this.monthlyDau(flat)),
+      daus: JSON.stringify(monthlyData),
       totalDAU: avg,
       yesterdayDau: yesterday || {},
-      todayDAU: await this.getStats(),
-      monthly: this.monthlyDau(flat).time,
+      todayDAU: todayStats,
+      cards: buildCards({ ...avg, totalGroup: this.all_group?.total || e.bot.gl.size, totalUser: this.all_user?.total || e.bot.fl.size }, todayStats, yesterday, recent30.length),
+      monthly: monthlyData.time || '近期待积累',
+      date: this.today,
       groupNum: this.all_group?.total || e.bot.gl.size,
       userNum: this.all_user?.total || e.bot.fl.size,
-      nickname: bot.nickname,
-      avatar: bot.avatar,
+      nickname: bot.nickname || this.self_id,
+      avatar: bot.avatar || `https://q.qlogo.cn/g?b=qq&s=0&nk=${this.self_id}`,
       tplFile: join(resPath, 'html/DAU/DAU.html'),
-      pluResPath: `${resPath}/`,
+      pluResPath: `${pathToFileURL(resPath).href}/`,
+      imgType: 'jpeg',
+      quality: 92,
+      pageGotoParams: { timeout: 60000, waitUntil: ['load', 'networkidle2'] },
       _res_Path: `${process.cwd()}/plugins/genshin/resources/`
     })
     return img ? [img, this.getButton(e.user_id)] : false
@@ -184,7 +231,10 @@ export default class Dau {
     return puppeteer.screenshot('DAU', {
       ...data,
       tplFile: join(resPath, 'html/Stat/Stat.html'),
-      pluResPath: `${resPath}/`,
+      pluResPath: `${pathToFileURL(resPath).href}/`,
+      imgType: 'jpeg',
+      quality: 92,
+      pageGotoParams: { timeout: 60000, waitUntil: ['load', 'networkidle2'] },
       _res_Path: `${process.cwd()}/plugins/genshin/resources/`
     })
   }
@@ -237,10 +287,15 @@ export default class Dau {
   }
 
   monthlyDau (list) {
-    const conv = (keys, day, prefix = '') => keys.map(k => ({ time: day.time, [`${prefix}name`]: ATTR[`${k}_count`], [`${prefix}count`]: day[`${k}_count`] }))
-    const coldata = list.map(day => conv(['user', 'group'], day)).flat()
-    const linedata = list.map(day => conv(['receive_msg', 'send_msg'], day, 'line')).flat()
-    return { coldata: [[], coldata], linedata: [linedata, []], time: list.length ? `${list[0].time.slice(5)} - ${list[list.length - 1].time.slice(5)}` : '' }
+    const label = { user: '上行人数', group: '上行群数', receive_msg: '上行消息', send_msg: '下行消息' }
+    const pick = (keys, field, day) => keys.map(k => ({ time: String(day.time || ''), name: label[k], [field]: day[`${k}_count`] || 0 }))
+    const coldata = list.flatMap(day => pick(['user', 'group'], 'userCount', day))
+    const linedata = list.flatMap(day => pick(['receive_msg', 'send_msg'], 'msgCount', day))
+    return {
+      coldata,
+      linedata,
+      time: list.length ? `${String(list[0].time).slice(5)} ~ ${String(list[list.length - 1].time).slice(5)}` : ''
+    }
   }
 
   async initData () {

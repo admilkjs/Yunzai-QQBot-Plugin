@@ -144,5 +144,8 @@ bot:
 
 # 机器人账号列表，每项格式：
 #   机器人QQ号:AppID:Token:AppSecret:是否群Bot(1/0):是否频道私域(1/0)
-# 也可在锅巴面板「账号与连接」中用账号子表单编辑（密码框输入，保存自动拼装）
+# 添加方式：
+#   1) 聊天发送 `#QQBot扫码登录` 用手机 QQ 扫码自动获取 AppID/AppSecret 并即时上线（Token 段自动标记为 qrcode，SDK 用 AppSecret OAuth 鉴权）
+#   2) 锅巴面板「账号与连接」子表单密码框编辑（保存自动拼装）
+#   3) `#QQBot设置QQ:AppID:Token:AppSecret:1:1` 指令
 token: []

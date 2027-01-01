@@ -1,81 +1,99 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="zh-CN">
 <head>
-  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
-  <link rel="shortcut icon" href="#" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=1280" />
+  <title>QQBot 调用统计</title>
+  <link rel="stylesheet" type="text/css" href="{{pluResPath}}html/dashboard.css" />
   <link rel="stylesheet" type="text/css" href="{{pluResPath}}html/Stat/Stat.css" />
-  <link rel="preload" href="{{pluResPath}}script/g2plot.min.js" as="script" />
-  <link rel="preload" href="{{pluResPath}}font/tttgbnumber.ttf" as="font">
-  <link rel="preload" href="{{pluResPath}}html/DAU/img/bg.webp" as="image">
 </head>
-
-<body class="bg">
+<body>
   <div class="container" id="container">
-    <div class="box">
-      <div id="chartContainer"></div>
-      <ul class="tooltip">
-        {{each group val}}
-        <li>
-          <i style="background: {{val.color}}"></i>
-          <span class="action"><em>{{val.name}}</em></span>
-          <span class="num"><em>{{val.num}}</em></span>
-          <span class="percent"><em>{{val.percent}}</em></span>
-        </li>
-        {{/each}}
-      </ul>
-    </div>
+    <header class="nav">
+      <div class="wordmark">QQBot 统计室</div>
+      <div class="nav-right">
+        <span class="mono" style="font-size:11px">SURFACE / NIGHT</span>
+        <span style="text-decoration: underline; text-underline-offset: 4px">调用占比报告</span>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div class="eyebrow">Plugin Call Distribution</div>
+      <h1 class="display">调用频率，量化成比。</h1>
+      <p class="lead">统计今日各插件指令/方法的触发次数与占比分布，单条消息按函数维度去重计数。</p>
+    </section>
+
+    <section class="line-field-card field-night hero-banner">
+      <canvas id="statLineField"></canvas>
+      <div class="field-layer">
+        <div class="field-top">
+          <span>Line Field · Night</span>
+          <span class="mono">1 / 2 / 3 / 4 PX</span>
+        </div>
+        <div class="hero-inner">
+          <div class="hero-name">Invocation Topography</div>
+          <div class="hero-meta">
+            <div><div class="k">Total Calls</div><div class="v" id="totalCalls">-</div></div>
+            <div><div class="k">Entries</div><div class="v" id="totalItems">-</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:24px">
+      <div class="card-head">
+        <div class="card-title">调用占比 Top 10</div>
+        <div class="card-sub">SHARE / DISTRIBUTION</div>
+      </div>
+      <div id="pieData" data-json="{{group_by}}" data-colors="{{color}}" hidden></div>
+      <div class="pie-layout">
+        <div class="pie-box" id="pieChart"></div>
+        <div>
+          <div class="legend-head">
+            <div>NO.</div>
+            <div>PLUGIN / METHOD</div>
+            <div style="text-align:right">COUNT</div>
+            <div style="text-align:right">SHARE</div>
+          </div>
+          <ul class="legend-list">
+            {{each group val i}}
+            <li class="legend-item">
+              <div class="legend-line">
+                <div class="legend-rank">{{i < 9 ? '0' + (i + 1) : (i + 1)}}</div>
+                <div class="legend-name" title="{{val.name}}">{{val.name}}</div>
+                <div class="legend-num">{{val.num}}</div>
+                <div class="legend-pct">{{val.percent}}</div>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width: {{val.percent}}"></div></div>
+            </li>
+            {{/each}}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footnote">
+      <div>来源 · <span class="mono">QQBot 调用计数器</span> 当日内存统计，仅供参考。</div>
+      <div class="spec-strip">
+        <span class="bars" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></span>
+        <span class="mono">1px / 2px / 3px / 4px</span>
+        <span>一条路径，四档线宽</span>
+      </div>
+    </footer>
   </div>
+
+  <script src="{{pluResPath}}script/g2plot.min.js"></script>
+  <script src="{{pluResPath}}script/line-field.js"></script>
+  <script src="{{pluResPath}}script/dashboard-charts.js"></script>
+  <script>
+    LineField.mount(document.getElementById('statLineField'), {
+      background: '#111212',
+      color: '#fafaf8',
+      cols: 112,
+      opacity: 0.55,
+      text: 'CALLS'
+    })
+    QBDashboard.initStatCharts()
+  </script>
 </body>
-
-<script type="text/javascript" src="{{pluResPath}}script/g2plot.min.js"></script>
-<script>
-  const { Pie } = G2Plot
-  const data = JSON.parse(`{{@ group_by}}`)
-  const piePlot = new Pie('chartContainer', {
-    renderer: 'svg',
-    animation: false,
-    data: data,
-    appendPadding: 20,
-    angleField: 'num',
-    colorField: 'name',
-    radius: 1,
-    innerRadius: 0.7,
-    color: JSON.parse(`{{@ color}}`),
-    label: {
-      type: 'inner',
-      offset: '-50%',
-      autoRotate: false,
-      style: {
-        textAlign: 'center',
-        fontFamily: 'tttgbnumber',
-        'fontSize': 48
-      },
-      formatter: ({ percent }) => {
-        percent = (percent * 100).toFixed(0)
-        return `${percent}%`
-      }
-    },
-    statistic: {
-      title: {
-        offsetY: -18,
-        content: '总计',
-        style: {
-          fontFamily: 'tttgbnumber',
-          'fontSize': 64
-        }
-      },
-      content: {
-        offsetY: -10,
-        style: {
-          fontFamily: 'tttgbnumber',
-          'fontSize': 96
-        }
-      }
-    },
-    legend: false
-  })
-  piePlot.render()
-</script>
-
 </html>
