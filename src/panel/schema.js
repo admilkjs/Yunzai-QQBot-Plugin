@@ -118,15 +118,30 @@ export function buildSchemas () {
     ]),
 
     divider('扫码添加 QQBot'),
-    sw('scan.enabled', '扫码登录开关', '开启并点击锅巴右上角「保存」后开始生成二维码；关闭并保存即终止任务。开关本身不写入配置文件'),
-    input('panel.qrPageUrl', '扫码页面地址', '挂在锅巴路由下的实时扫码页链接，可复制到浏览器打开（过期自动换码、扫完自动更新状态）', {
-      placeholder: '开启上方开关并保存后生成',
-      readonly: true,
-    }),
-    input('panel.qrStatusText', '扫码任务状态', '开启/关闭开关并保存，或重新打开本页时自动刷新', {
-      placeholder: '当前暂无扫码任务',
-      readonly: true,
-    }),
+    {
+      label: '扫码登录操作',
+      component: 'GButtons',
+      componentProps: {
+        spaceSize: 12,
+        buttons: [
+          {
+            label: '扫码登录',
+            action: 'qrStart',
+            type: 'primary',
+            icon: 'ant-design:qrcode-outlined',
+            tooltip: { title: '点击即开始扫码登录（无需先保存），自动生成二维码并尝试在浏览器打开扫码页', placement: 'top' },
+          },
+          { label: '查询扫码状态', action: 'qrStatus', type: 'default' },
+          {
+            label: '取消扫码',
+            action: 'qrCancel',
+            type: 'default',
+            danger: true,
+            confirm: { title: '取消扫码', content: '确定终止当前正在进行的扫码登录任务吗？' },
+          },
+        ],
+      },
+    },
     collapse('扫码参数与推送设置', [
       num('scan.timeoutMinutes', '任务超时时间', '单位分钟（1~30），超时未完成自动结束扫码任务', { min: 1, max: 30, precision: 0, placeholder: '默认 5' }, { defaultValue: 5 }),
       sw('scan.autoConnect', '绑定后自动连接上线', '关闭则扫码成功后只把凭据保存到 token 列表，不立即连接', true),

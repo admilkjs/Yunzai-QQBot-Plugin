@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { QR_PAGE_HTML } from './qr-page.js'
 import {
   createOrGetPanelSession,
@@ -118,6 +119,19 @@ export function buildQrPageUrl (sessionKey) {
   return sessionKey ? `${base}?key=${sessionKey}` : base
 }
 
-export function buildBasePageUrl () {
-  return buildQrPageUrl('')
+export function openInBrowser (url, logger = console) {
+  const platform = process.platform
+  let command = 'xdg-open'
+  let args = [url]
+  if (platform === 'darwin') command = 'open'
+  else if (platform === 'win32') { command = 'cmd'; args = ['/c', 'start', '', url] } else if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return false
+  try {
+    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    child.on('error', err => logger.warn?.(`[QQBot] 拉起浏览器失败: ${err.message}`))
+    child.unref()
+    return true
+  } catch (err) {
+    logger.warn?.(`[QQBot] 拉起浏览器失败: ${err.message}`)
+    return false
+  }
 }
