@@ -361,6 +361,17 @@ bus:
 ## ❓ 常见问题
 
 <details>
+<summary><b>Q：连接时报 <code>连接失败，无效的会话</code>、<code>连接关闭：intent无权限</code>（4014）怎么办？</b></summary>
+
+4014 表示 WebSocket 订阅的 intent 里包含了该机器人**没有开通权限的事件类型**。最常见的是账号串第 6 位写了 `1` 订阅了私域全量频道消息（`GUILD_MESSAGES`），或默认订阅了成员变更（`GUILD_MEMBERS`）、消息审核（`MESSAGE_AUDIT`）等受限事件。
+
+插件已内置 **4 档 intents 自动降级重试**：完整默认 → 去掉成员/审核且私域降级公域 → 公共消息集 → 单一 intent 位（仅群@/单聊或公域频道@）。遇到 4014 会自动按顺序重试到能连通的档位，并在日志打印实际使用的档位说明。
+
+如果降级后能连上但你希望恢复完整功能（例如按钮互动回调 `INTERACTION`、私域频道消息），请到 [QQ 开放平台](https://q.qq.com) 给该机器人开通对应事件权限，或调整账号 token 的第 5、6 位开关（`1`/`0`）后重连。
+</details>
+
+
+<details>
 <summary><b>Q：Markdown 图片发不出去或提示需要公网 URL？</b></summary>
 
 Markdown 图片通常需要 QQ 可访问的公网地址。可尝试：

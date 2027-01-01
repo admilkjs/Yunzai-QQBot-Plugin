@@ -58,10 +58,45 @@ function patchBus (sdk, opts, domain) {
   }
 }
 
-export async function connect (ctx, token) {
+// 常见易触发 4014(intent无权限) 的受限订阅：GUILD_MEMBERS(成员)、MESSAGE_AUDIT(审核)、GUILD_MESSAGES(私域全量频道消息)
+export const INTENT_PROFILE_LABELS = [
+  '完整默认 intents',
+  '精简 intents（去除成员/审核订阅，私域全量频道消息降级公域）',
+  '公共消息 intents（仅群@/单聊或公域频道@ + 互动事件，不含成员/审核）',
+  '单一位 intents（仅订阅群@/单聊或公域频道@，不含其他事件）',
+]
+const MAX_INTENT_PROFILE = 3
+const intentProfileCache = new Map()
+
+export function buildIntentsForProfile (parts, profileIndex = 0) {
+  const groupC2C = Number(parts[4]) ? ['GROUP_AND_C2C_EVENT'] : []
+  if (profileIndex <= 0) {
+    return [...new Set([
+      'GUILDS', 'GUILD_MEMBERS', 'GUILD_MESSAGE_REACTIONS', 'DIRECT_MESSAGE', 'INTERACTION', 'MESSAGE_AUDIT',
+      ...groupC2C,
+      Number(parts[5]) ? 'GUILD_MESSAGES' : 'PUBLIC_GUILD_MESSAGES',
+    ])]
+  }
+  if (profileIndex === 1) {
+    return [...new Set([
+      'GUILDS', 'GUILD_MESSAGE_REACTIONS', 'DIRECT_MESSAGE', 'INTERACTION',
+      ...groupC2C,
+      'PUBLIC_GUILD_MESSAGES',
+    ])]
+  }
+  if (profileIndex === 2) {
+    return [...new Set([
+      'INTERACTION', 'PUBLIC_GUILD_MESSAGES', ...groupC2C,
+    ])]
+  }
+  return Number(parts[4]) ? ['GROUP_AND_C2C_EVENT'] : ['PUBLIC_GUILD_MESSAGES']
+}
+
+export async function connect (ctx, token, profileIndex = null) {
   const { adapter } = ctx
   const parts = token.split(':')
   const id = parts[0]
+  const activeProfile = profileIndex === null ? (intentProfileCache.get(id) ?? 0) : profileIndex
   const maxRetry = Number.isFinite(config.bot?.maxRetry) && config.bot.maxRetry > 0 ? config.bot.maxRetry : Infinity
   const opts = {
     ...config.bot,
@@ -72,22 +107,39 @@ export async function connect (ctx, token) {
     maxRetry,
     maxRetries: maxRetry,
     handleProcessErrors: false,
-    intents: ['GUILDS', 'GUILD_MEMBERS', 'GUILD_MESSAGE_REACTIONS', 'DIRECT_MESSAGE', 'INTERACTION', 'MESSAGE_AUDIT'],
+    intents: buildIntentsForProfile(parts, activeProfile),
     mode: QQBotSdk.ReceiverMode?.WEBSOCKET || 'websocket',
   }
-  if (Number(parts[4])) opts.intents.push('GROUP_AND_C2C_EVENT')
-  opts.intents.push(Number(parts[5]) ? 'GUILD_MESSAGES' : 'PUBLIC_GUILD_MESSAGES')
   if (opts.sandbox && !config.bus?.[id]) opts.apiBaseUrl = 'https://sandbox.api.sgroup.qq.com'
 
   for (const k of Object.keys(opts)) if (opts[k] === undefined || opts[k] === null) delete opts[k]
-  const sdk = new QQBot(opts)
+  const createBot = ctx.createBot || (botOpts => new QQBot(botOpts))
+  const sdk = createBot(opts)
   if (config.bus?.[id]) patchBus(sdk, opts, config.bus[id])
 
   Bot[id] = {
     adapter,
     sdk,
     login: async () => {
-      await sdk.start()
+      const receiver = sdk.receiver || sdk.sessionManager?.receiver
+      let onClose
+      let timer
+      try {
+        await Promise.race([
+          sdk.start(),
+          new Promise((_, reject) => {
+            onClose = (code, reason) => reject(Object.assign(new Error(`WebSocket 连接被关闭 (${code})：${reason || ''}`), { closeCode: Number(code) }))
+            receiver?.once('close', onClose)
+          }),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('QQBot 登录超时（30 秒内未完成 READY）')), 30000)
+            timer.unref?.()
+          }),
+        ])
+      } finally {
+        if (timer) clearTimeout(timer)
+        if (onClose && receiver) receiver.removeListener('close', onClose)
+      }
     },
     logout: async () => {
       await sdk.stop()
@@ -155,7 +207,30 @@ export async function connect (ctx, token) {
   }
 
   bindHealth(bot)
-  await bot.login()
+  try {
+    await bot.login()
+  } catch (err) {
+    try {
+      await Promise.race([bot.logout(), new Promise(r => setTimeout(r, 3000))])
+    } catch {}
+    if (Bot[id] === bot) delete Bot[id]
+    const isIntentDenied = Number(err?.closeCode) === 4014 || /intent无权限/i.test(String(err?.message || ''))
+    if (isIntentDenied && activeProfile < MAX_INTENT_PROFILE) {
+      const nextProfile = activeProfile + 1
+      const msg = `机器人 ${id} 订阅 intent 无权限(4014)，自动降级为「${INTENT_PROFILE_LABELS[nextProfile]}」重试`
+      logger.warn?.(`[QQBot] ${msg}`)
+      Bot.makeLog('warn', msg, id)
+      return connect(ctx, token, nextProfile)
+    }
+    if (isIntentDenied) {
+      throw new Error(`机器人 ${id} 多档 intents 均返回「intent无权限」(4014)，请到 QQ 开放平台检查该机器人是否开通群聊/私聊或频道消息权限，或调整账号 token 第5、6位开关`)
+    }
+    throw err
+  }
+  intentProfileCache.set(id, activeProfile)
+  if (activeProfile > 0) {
+    Bot.makeLog('info', `机器人 ${id} 已使用「${INTENT_PROFILE_LABELS[activeProfile]}」连接成功`, id)
+  }
   await bot.dau.init()
   bot.sdk.on('message', (event) => {
     bot.health.lastHeartbeatAt = now()
