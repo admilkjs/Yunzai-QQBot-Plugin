@@ -142,6 +142,19 @@ bot:
   # HTTP 请求超时时间（毫秒）
   timeout: 30000
 
+# 锅巴面板扫码登录参数（锅巴「账号与连接 → 扫码添加 QQBot」中可视化编辑）
+# 说明：开关（scan.enabled）只是面板上的运行时开关，不会写入本文件；这里只保存扫码参数
+scan:
+  # 单次扫码任务超时时间（单位分钟，1~30，默认 5）
+  timeoutMinutes: 5
+  # 扫码成功后是否自动连接上线：true=自动上线；false=只把凭据保存到 token 列表
+  autoConnect: true
+  # 二维码私聊推送列表：填 QQBot 好友的 user_openid（也可写 `机器人QQ:openid` 指定发送账号），
+  # 开启扫码并保存时自动把二维码图片私发给这些用户，方便直接在 QQ 里扫码（留空则只通过扫码网页查看）
+  notifyUsers: []
+  # 二维码链接中的 source 来源参数（留空使用默认 guoba-panel 标识，官方页面默认显示接入方为“第三方机器人”）
+  source: ''
+
 # 机器人账号列表，每项格式：
 #   机器人QQ号:AppID:Token:AppSecret:是否群Bot(1/0):是否频道私域(1/0)
 # 添加方式：

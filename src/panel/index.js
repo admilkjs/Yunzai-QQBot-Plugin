@@ -1,18 +1,14 @@
 import { config, configSave, refConfig } from '../config.js'
 import { reconnectBot, statusSummary } from '../connection.js'
 import { buildSchemas } from './schema.js'
+import { ensureQrRoutes, buildQrPageUrl, buildBasePageUrl } from './qr-routes.js'
 import {
-  ensureQrRoutes,
-  openInBrowser,
-  buildQrPageUrl,
-  buildBasePageUrl,
-  createOrGetAndBuildUrl,
-} from './qr-routes.js'
-import {
+  createOrGetPanelSession,
   describePanelSession,
   cancelPanelSession,
   getLatestPanelSession,
 } from '../scan/panel-session.js'
+import { adapter } from '../adapter.js'
 import { toPanelExtra, applyPanelData, setPath } from './transform.js'
 
 let lastPanelQrUrl = ''
@@ -27,11 +23,15 @@ function toPanelData () {
     ...config,
     dauDB: config.dauDB === false ? 'off' : config.dauDB,
     bot: { ...config.bot, maxRetry },
+    scan: {
+      ...(config.scan || {}),
+      enabled: !!(latest && latest.running),
+    },
     panel: {
       ...toPanelExtra(config),
       actionUin: '',
       statusText: statusSummary(),
-      qrPageUrl: lastPanelQrUrl || activeUrl || buildBasePageUrl(),
+      qrPageUrl: activeUrl || lastPanelQrUrl || buildBasePageUrl(),
       qrStatusText: describePanelSession(latest),
     },
   }
@@ -40,7 +40,7 @@ function toPanelData () {
 async function setConfigData (data, { Result }) {
   try {
     for (const [key, value] of Object.entries(data || {})) {
-      if (key.startsWith('panel.')) continue
+      if (key.startsWith('panel.') || key === 'scan.enabled') continue
       let val = value
       if (key === 'dauDB') val = value === 'off' || value === 'false' ? false : value
       if (key === 'bot.maxRetry') val = Number(value) > 0 ? Number(value) : Infinity
@@ -56,7 +56,28 @@ async function setConfigData (data, { Result }) {
     if (err) return Result.error(err)
     if (typeof config.sep !== 'string') config.sep = ''
     await configSave()
-    return Result.ok({}, '保存成功！普通配置已实时生效；账号、沙箱、中转、DAU 引擎变更需重启或重连机器人后生效')
+
+    let scanMsg = ''
+    if (data['scan.enabled'] === true) {
+      const timeoutMinutes = Math.min(30, Math.max(1, Number(config.scan?.timeoutMinutes) || 5))
+      const session = createOrGetPanelSession({
+        forceNew: false,
+        timeoutMs: timeoutMinutes * 60000,
+        autoConnect: config.scan?.autoConnect !== false,
+        notifyUsers: Array.isArray(config.scan?.notifyUsers) ? config.scan.notifyUsers : [],
+        source: config.scan?.source || 'guoba-panel',
+        adapter,
+      })
+      lastPanelQrUrl = buildQrPageUrl(session.key)
+      scanMsg = '；扫码任务已就绪，可复制「扫码页面地址」或查看私聊二维码推送'
+    } else if (data['scan.enabled'] === false) {
+      const latest = getLatestPanelSession()
+      if (latest?.running) {
+        cancelPanelSession(latest.key)
+        scanMsg = '；已终止当前扫码任务'
+      }
+    }
+    return Result.ok({}, '保存成功！普通配置已实时生效；账号、沙箱、中转、DAU 引擎变更需重启或重连机器人后生效' + scanMsg)
   } catch (err) {
     logger.error('[QQBot] 锅巴面板保存配置失败：', err)
     return Result.error(`保存失败：${err.message}`)
@@ -87,46 +108,6 @@ const actions = {
   async helpTip (args, { Result }) {
     return Result.ok({}, args?.[0] || '')
   },
-  async qrPanelOpen (args, { Result }) {
-    try {
-      const { url } = createOrGetAndBuildUrl(false)
-      lastPanelQrUrl = url
-      const opened = openInBrowser(url, logger)
-      const tip = opened
-        ? '已尝试在默认浏览器打开扫码页（若未弹出请手动复制此链接）：'
-        : '当前环境未能自动弹出浏览器，请复制此链接到浏览器打开：'
-      return Result.ok({ url }, tip + url)
-    } catch (err) {
-      logger.error('[QQBot] 面板创建扫码任务失败：', err)
-      return Result.error('创建扫码任务失败：' + err.message)
-    }
-  },
-  async qrPanelLink (args, { Result }) {
-    try {
-      const { url } = createOrGetAndBuildUrl(false)
-      lastPanelQrUrl = url
-      return Result.ok({ url }, '扫码链接（请复制到浏览器打开）：' + url)
-    } catch (err) {
-      return Result.error('生成扫码链接失败：' + err.message)
-    }
-  },
-  async qrPanelStatus (args, { Result }) {
-    return Result.ok({}, describePanelSession(getLatestPanelSession()))
-  },
-  async qrPanelCancel (args, { Result }) {
-    const s = getLatestPanelSession()
-    if (!s || !s.running) return Result.ok({}, '当前没有正在进行的扫码任务')
-    cancelPanelSession(s.key)
-    return Result.ok({}, '已取消当前扫码任务')
-  },
-}
-
-// Guoba 服务启动完成后自动挂载扫码页路由（延迟重试兼容共享/独立端口两种模式）
-for (const delay of [1500, 5000, 15000]) {
-  const t = setTimeout(() => {
-    try { ensureQrRoutes() } catch {}
-  }, delay)
-  t.unref?.()
 }
 
 export function supportGuoba () {

@@ -17,6 +17,38 @@ function cleanOldSessions () {
   }
 }
 
+export async function pushQrToNotifyUsers (qrDataUrl, targets, testAdapter) {
+  const base64 = 'base64://' + String(qrDataUrl).split(',')[1]
+  const defaultUin = (Bot.uin || []).find(u => Bot[u]?.adapter?.name === 'QQBot') || Object.keys(Bot).find(k => Bot[k]?.adapter?.name === 'QQBot')
+  const adapter = testAdapter || (await import('../adapter.js')).adapter
+  let sent = 0
+  let failed = 0
+  for (const raw of targets.map(t => String(t).trim()).filter(Boolean)) {
+    let botUin = defaultUin
+    let userId = raw
+    if (raw.includes(':')) {
+      const idx = raw.indexOf(':')
+      const maybeBot = raw.slice(0, idx)
+      if (Bot[maybeBot]?.adapter?.name === 'QQBot') {
+        botUin = maybeBot
+        userId = raw.slice(idx + 1)
+      }
+    }
+    if (!botUin || !Bot[botUin]) { failed++; continue }
+    try {
+      await adapter.sendFriendMsg(
+        { self_id: botUin, user_id: userId, bot: Bot[botUin], time: Date.now() / 1000, message_id: '' },
+        [segment.image(base64)],
+      )
+      sent++
+    } catch (err) {
+      failed++
+      logger.error(`[QQBot] 二维码私聊推送给 ${userId} 失败：${err.message}`)
+    }
+  }
+  return { sent, failed }
+}
+
 export function createOrGetPanelSession (options = {}) {
   if (!options.forceNew && currentSession?.running) return currentSession
 
@@ -37,6 +69,11 @@ export function createOrGetPanelSession (options = {}) {
     result: null,
     startedAt: Date.now(),
     expiresAt: Date.now() + timeoutMs,
+    notifyUsers: Array.isArray(options.notifyUsers) ? options.notifyUsers.map(String) : [],
+    pushedFirstQr: false,
+    pushInfo: null,
+    autoConnect: options.autoConnect !== false,
+    source: options.source || 'guoba-panel',
   }
 
   const service = new BindingService({
@@ -59,6 +96,12 @@ export function createOrGetPanelSession (options = {}) {
       session.url = phase.url || ''
       session.qrDataUrl = phase.qrImage || ''
       session.qrIssuedAt = phase.issuedAt || Date.now()
+      if (!session.pushedFirstQr && phase.qrImage && session.notifyUsers.length) {
+        session.pushedFirstQr = true
+        pushQrToNotifyUsers(phase.qrImage, session.notifyUsers)
+          .then(info => { session.pushInfo = info })
+          .catch(err => logger.error('[QQBot] 面板二维码私聊推送异常：', err))
+      }
     } else if (phase.kind === 'saving') {
       session.state = 'saving'
     } else if (phase.kind === 'failed') {
@@ -89,9 +132,11 @@ export function createOrGetPanelSession (options = {}) {
     try {
       const adapter = options.adapter || (await import('../adapter.js')).adapter
       const saved = await persistScanCredentials(credentials, { profile: options.profile })
-      const connected = options.skipConnect
-        ? { ok: true, message: '已保存（测试跳过连接）' }
-        : await connectBotSafe(adapter, saved.botId, saved.tokenStr)
+      const connected = session.autoConnect
+        ? options.skipConnect
+          ? { ok: true, message: '已保存（测试跳过连接）' }
+          : await connectBotSafe(adapter, saved.botId, saved.tokenStr)
+        : { ok: false, message: '已按设置仅保存凭据' }
       session.result = {
         botId: saved.botId,
         appId: saved.appId,
@@ -103,7 +148,9 @@ export function createOrGetPanelSession (options = {}) {
       session.state = connected.ok ? 'done' : 'saved'
       session.reason = connected.ok
         ? `机器人已自动上线（${saved.existed ? '已更新原账号凭据' : '已新增到账号列表'}）`
-        : `凭据已写入 config/QQBot.yaml，但暂未上线：${connected.message}`
+        : session.autoConnect
+          ? `凭据已写入 config/QQBot.yaml，但暂未上线：${connected.message}`
+          : '凭据已写入 config/QQBot.yaml（已设置不自动连接，重启后生效）'
       return saved
     } catch (err) {
       logger.error('[QQBot] 面板扫码保存凭据失败：', err)
@@ -175,7 +222,9 @@ export function describePanelSession (s = currentSession) {
     timeout: s.reason || '扫码超时已结束',
     cancelled: s.reason || '已取消',
   }
-  return map[s.state] || s.state
+  let text = map[s.state] || s.state
+  if (s.pushInfo) text += `（私聊二维码推送成功 ${s.pushInfo.sent} 人${s.pushInfo.failed ? `，失败 ${s.pushInfo.failed} 人` : ''}）`
+  return text
 }
 
 export function getLatestPanelSession () {

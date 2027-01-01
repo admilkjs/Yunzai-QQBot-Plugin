@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { QR_PAGE_HTML } from './qr-page.js'
 import {
   createOrGetPanelSession,
@@ -7,7 +6,10 @@ import {
   cancelPanelSession,
 } from '../scan/panel-session.js'
 
-const MOUNT_PATH = '/qqbot-bind'
+const guobaPaths = await import('../../../Guoba-Plugin/utils/paths.js').catch(() => null)
+export const REAL_MOUNT_PREFIX = guobaPaths?._paths?.server?.realMountPrefix || '/guoba-plugin-mock-root'
+export const MOUNT_PATH = `${REAL_MOUNT_PREFIX}/qqbot-scan`
+
 let lastBrowserHit = null
 
 function getOrigin (req) {
@@ -17,12 +19,11 @@ function getOrigin (req) {
 }
 
 function sendJson (res, code, data) {
-  const text = JSON.stringify(data)
   if (typeof res.status === 'function') res.status(code)
   else res.statusCode = code
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
-  res.end(text)
+  res.end(JSON.stringify(data))
 }
 
 function sendHtml (res, html) {
@@ -45,11 +46,11 @@ function readBody (req) {
   })
 }
 
-function mountOnApp (app) {
-  if (!app || app.__qqBotScanMounted) return
-  app.__qqBotScanMounted = true
+export function ensureQrRoutes () {
+  const app = globalThis.Guoba?.app
+  if (!app || typeof app.get !== 'function') return false
+  if (app.__qqBotScanMounted) return true
 
-  // 记录浏览器来源 origin（放到 Express 栈最前，保证在锅巴自身路由消费请求前执行）
   if (typeof app.use === 'function') {
     const recorder = (req, _res, next) => {
       try {
@@ -61,14 +62,8 @@ function mountOnApp (app) {
     }
     app.use(recorder)
     const stack = (app._router || app.router)?.stack
-    if (Array.isArray(stack) && stack.length) {
-      const layer = stack.pop()
-      stack.unshift(layer)
-    }
+    if (Array.isArray(stack) && stack.length) stack.unshift(stack.pop())
   }
-
-  if (Array.isArray(app.skip_auth) && !app.skip_auth.includes(MOUNT_PATH)) app.skip_auth.push(MOUNT_PATH)
-  if (Array.isArray(app.quiet) && !app.quiet.includes(MOUNT_PATH)) app.quiet.push(MOUNT_PATH)
 
   app.get(MOUNT_PATH, (_req, res) => sendHtml(res, QR_PAGE_HTML))
   app.get(MOUNT_PATH + '/api/state', (req, res) => {
@@ -104,58 +99,25 @@ function mountOnApp (app) {
     cancelPanelSession(key)
     sendJson(res, 200, { ok: true, state: getPanelSessionSnapshot(key) })
   })
+
+  app.__qqBotScanMounted = true
+  return true
 }
 
-export function ensureQrRoutes () {
-  if (globalThis.Bot?.express) mountOnApp(globalThis.Bot.express)
-  if (globalThis.Guoba?.app) mountOnApp(globalThis.Guoba.app)
-  return !!globalThis.Bot?.express || !!globalThis.Guoba?.app
+function currentOrigin () {
+  if (lastBrowserHit && Date.now() - lastBrowserHit.at < 10 * 60 * 1000) return lastBrowserHit.origin
+  const server = globalThis.Guoba?.server
+  const addr = server?.address?.()
+  const port = typeof addr === 'object' && addr ? addr.port : 2536
+  return `http://127.0.0.1:${port}`
 }
 
 export function buildQrPageUrl (sessionKey) {
   ensureQrRoutes()
-  const hit = lastBrowserHit && Date.now() - lastBrowserHit.at < 10 * 60 * 1000 ? lastBrowserHit : null
-  let origin = hit?.origin
-  if (!origin) {
-    const addr = globalThis.Bot?.server?.address?.()
-    const port = typeof addr === 'object' && addr ? addr.port : 2536
-    origin = `http://127.0.0.1:${port}`
-  }
-  return `${origin}${MOUNT_PATH}?key=${sessionKey}`
-}
-
-export function openInBrowser (url, logger = console) {
-  const platform = process.platform
-  let command = 'xdg-open'
-  let args = [url]
-  if (platform === 'darwin') command = 'open'
-  else if (platform === 'win32') { command = 'cmd'; args = ['/c', 'start', '', url] } else if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return false
-  try {
-    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
-    child.on('error', err => logger.warn?.(`[QQBot] 拉起浏览器失败: ${err.message}`))
-    child.unref()
-    return true
-  } catch (err) {
-    logger.warn?.(`[QQBot] 拉起浏览器失败: ${err.message}`)
-    return false
-  }
+  const base = `${currentOrigin()}${MOUNT_PATH}`
+  return sessionKey ? `${base}?key=${sessionKey}` : base
 }
 
 export function buildBasePageUrl () {
-  ensureQrRoutes()
-  const hit = lastBrowserHit && Date.now() - lastBrowserHit.at < 10 * 60 * 1000 ? lastBrowserHit : null
-  let origin = hit?.origin
-  if (!origin) {
-    const addr = globalThis.Bot?.server?.address?.()
-    const port = typeof addr === 'object' && addr ? addr.port : 2536
-    origin = `http://127.0.0.1:${port}`
-  }
-  return `${origin}${MOUNT_PATH}`
-}
-
-export function createOrGetAndBuildUrl (forceNew = false) {
-  ensureQrRoutes()
-  const session = createOrGetPanelSession({ forceNew })
-  const url = buildQrPageUrl(session.key)
-  return { session, url }
+  return buildQrPageUrl('')
 }
