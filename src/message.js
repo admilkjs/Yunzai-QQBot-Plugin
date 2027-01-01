@@ -40,9 +40,13 @@ async function buildRaw (ctx, data, msg) {
   const button = []
   let content = ''
   let reply
+  const items = (Array.isArray(msg) ? msg : [msg]).map(norm)
+  const preImages = await Promise.all(
+    items.map(i => (i.type === 'image' ? adapter.makeMarkdownImage(data, i.file, i.summary).catch(() => null) : Promise.resolve(null))),
+  )
 
-  for (let i of Array.isArray(msg) ? msg : [msg]) {
-    i = norm(i)
+  for (let idx = 0; idx < items.length; idx++) {
+    let i = items[idx]
     switch (i.type) {
       case 'record':
         i.type = 'audio'
@@ -63,7 +67,7 @@ async function buildRaw (ctx, data, msg) {
         content += await adapter.makeRawMarkdownText(data, i.text, button)
         break
       case 'image': {
-        const { des, url } = await adapter.makeMarkdownImage(data, i.file, i.summary)
+        const { des, url } = preImages[idx] || (await adapter.makeMarkdownImage(data, i.file, i.summary))
         content += `${des}${url}`
         break
       }
@@ -114,8 +118,14 @@ async function buildLegacy (ctx, data, msg, isGuild = false) {
   let message = []
   let reply
 
-  for (let i of Array.isArray(msg) ? msg : [msg]) {
-    i = norm(i)
+  const items = (Array.isArray(msg) ? msg : [msg]).map(norm)
+  const preCompressed = adapter.sharp
+    ? await Promise.all(items.map(i => (i.type === 'image' ? adapter.compressImage(data, i.file) : Promise.resolve(i.file))))
+    : null
+
+  for (let idx = 0; idx < items.length; idx++) {
+    const rawItem = items[idx]
+    let i = rawItem
     switch (i.type) {
       case 'at':
         if (isGuild) {
@@ -138,7 +148,7 @@ async function buildLegacy (ctx, data, msg, isGuild = false) {
       case 'image':
         if (isGuild) {
           if (i.type === 'image') {
-            if (adapter.sharp) i.file = await adapter.compressImage(data, i.file)
+            if (preCompressed) i.file = preCompressed[idx]
             message.push(i)
             messages.push(message)
             message = []
@@ -147,7 +157,7 @@ async function buildLegacy (ctx, data, msg, isGuild = false) {
           i = { type: 'text', text: `文件：${i.file}` }
           break
         }
-        if (i.type === 'image' && adapter.sharp) i.file = await adapter.compressImage(data, i.file)
+        if (i.type === 'image' && preCompressed) i.file = preCompressed[idx]
         flushIfMedia()
         break
       case 'file':

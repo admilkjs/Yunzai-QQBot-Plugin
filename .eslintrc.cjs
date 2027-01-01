@@ -51,7 +51,7 @@ module.exports = {
   },
   overrides: [
     {
-      files: ['.eslintrc.cjs'],
+      files: ['.eslintrc.cjs', '**/*.cjs'],
       parserOptions: {
         sourceType: 'script'
       }

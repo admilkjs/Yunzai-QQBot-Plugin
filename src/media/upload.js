@@ -5,6 +5,7 @@ import { basename, extname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import imageSize from 'image-size'
 
+const HTTP_TIMEOUT = 15000
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 Edg/147.0.0.0'
 const SIGN_URL = 'https://bed-sign.vercel.0013107.xyz/sign'
@@ -36,6 +37,7 @@ async function getSign (module, m) {
     .get(SIGN_URL, {
       params: { module, filename: m.filename, mimeType: m.mimeType },
       headers: { Accept: '*/*', Origin: ORIGIN, Referer: `${ORIGIN}/`, 'User-Agent': UA },
+      timeout: HTTP_TIMEOUT,
     })
     .catch((e) => {
       throw new Error(e.response?.data?.message || e.message)
@@ -52,6 +54,7 @@ const providers = {
     const { data } = await axios
       .post('https://chatglm.cn/chatglm/backend-api/assistant/file_upload', form, {
         headers: { ...form.getHeaders(), 'User-Agent': UA },
+        timeout: HTTP_TIMEOUT,
       })
       .catch((e) => {
         throw new Error(e.response?.data?.error || e.message)
@@ -72,6 +75,7 @@ const providers = {
         headers: { ...form.getHeaders(), 'User-Agent': UA },
         maxBodyLength: Infinity,
         maxContentLength: Infinity,
+        timeout: HTTP_TIMEOUT,
       })
       .catch((e) => {
         throw new Error(e.response?.data?.error || e.message)
@@ -85,6 +89,7 @@ const providers = {
       method: 'PUT',
       headers: sign.header?.['Content-Type'] ? { 'Content-Type': sign.header['Content-Type'] } : {},
       body: m.buffer,
+      signal: AbortSignal.timeout(HTTP_TIMEOUT),
     })
     if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`)
     return sign.resourceUrl

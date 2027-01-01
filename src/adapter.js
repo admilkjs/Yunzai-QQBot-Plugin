@@ -13,6 +13,47 @@ import * as ses from './session.js'
 import * as evt from './event.js'
 import * as conn from './connection.js'
 
+const compressCache = new Map()
+const BOT_UPLOAD_TIMEOUT_MS = 8000
+const FILE_READ_TIMEOUT_MS = 15000
+
+function withTimeout (promise, ms, label) {
+  let timer
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label}超时（${Math.round(ms / 1000)}s）`)), ms)
+      timer.unref?.()
+    }),
+  ]).finally(() => clearTimeout(timer))
+}
+
+async function readImageBuffer (file, timeoutMs = FILE_READ_TIMEOUT_MS) {
+  if (Buffer.isBuffer(file)) return file
+  if (file instanceof Uint8Array) return Buffer.from(file)
+  if (typeof file === 'string') {
+    if (file.startsWith('base64://')) return Buffer.from(file.slice(9), 'base64')
+    if (/^data:[^/]+\/[^;]+;base64,/.test(file)) return Buffer.from(file.replace(/^data:[^/]+\/[^;]+;base64,/, ''), 'base64')
+    if (/^https?:\/\//i.test(file)) {
+      const res = await fetch(file, { signal: AbortSignal.timeout(timeoutMs) })
+      if (!res.ok) throw new Error(`下载图片失败 HTTP ${res.status}`)
+      return Buffer.from(await res.arrayBuffer())
+    }
+    return fs.promises.readFile(file.replace(/^file:\/\//, ''))
+  }
+  return Bot.Buffer(file)
+}
+
+function isPrivateHostUrl (url) {
+  try {
+    const h = new URL(String(url)).hostname
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' ||
+      /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  } catch { return false }
+}
+
+let warnedPrivateUrl = false
+
 let sharp
 if (config.imageLength) {
   try {
@@ -81,73 +122,116 @@ export class QQBotAdapter {
   async makeRawMarkdownText (data, text, button) {
     const match = text.match(this.toQRCodeRegExp)
     if (match) {
-      for (const url of match) {
-        button.push(...this.makeButtons(data, [[{ text: url, link: url }]]))
-        const img = await this.makeMarkdownImage(data, await this.makeQRCode(url), '二维码')
-        text = text.replace(url, `${img.des}${img.url}`)
-      }
+      const qrImgs = await Promise.all(
+        match.map(async (url) => {
+          button.push(...this.makeButtons(data, [[{ text: url, link: url }]]))
+          return { url, img: await this.makeMarkdownImage(data, await this.makeQRCode(url), '二维码') }
+        }),
+      )
+      for (const { url, img } of qrImgs) text = text.replace(url, `${img.des}${img.url}`)
     }
     return text.replace(/@/g, '@\u200B')
   }
 
   async makeBotImage (file) {
     if (!config.toBotUpload) return false
+    const runBotUploaders = async () => {
+      for (const i of Bot.uin || []) {
+        if (!Bot[i] || !Bot[i].uploadImage) continue
+        try {
+          const image = await withTimeout(Promise.resolve(Bot[i].uploadImage(file)), BOT_UPLOAD_TIMEOUT_MS, `Bot ${i} 图片上传`)
+          if (image?.url) return image
+        } catch (err) {
+          Bot.makeLog('debug', ['Bot', i, '图片上传失败/超时', err.message])
+        }
+      }
+      return false
+    }
+
     if (config.imageUploadProvider && config.imageUploadProvider !== 'bot') {
       try {
         const image = await uploadImageByProvider(config.imageUploadProvider, file)
         if (image?.url) return image
       } catch (err) {
-        Bot.makeLog('error', ['图片上传错误', config.imageUploadProvider, err])
-      }
-      return false
-    }
-    for (const i of Bot.uin) {
-      if (!Bot[i].uploadImage) continue
-      try {
-        const image = await Bot[i].uploadImage(file)
-        if (image?.url) return image
-      } catch (err) {
-        Bot.makeLog('error', ['Bot', i, '图片上传错误', file, err])
+        Bot.makeLog('warn', ['第三方图床上传失败，尝试机器人图床兜底', config.imageUploadProvider, err.message])
       }
     }
-    return false
+    return runBotUploaders()
   }
 
   async compressImage (data, file) {
     if (!sharp || !(config.imageLength > 0)) return file
+    let buf = null
     try {
+      buf = Buffer.isBuffer(file) ? file : await readImageBuffer(file)
+      if (!Buffer.isBuffer(buf)) return file
       const size = config.imageLength * 1024 * 1024
-      const buffer = await Bot.Buffer(file, { http: true })
-      if (!Buffer.isBuffer(buffer) || buffer.length <= size) return Buffer.isBuffer(buffer) ? buffer : file
-      let quality = 105
-      let output
-      do {
-        quality -= 10
-        output = await sharp(buffer).jpeg({ quality }).toBuffer()
-        Bot.makeLog('debug', `图片压缩完成 ${quality}%(${(output.length / 1024).toFixed(2)}KB)`, data.self_id)
-      } while (output.length > size && quality > 10)
+      if (buf.length <= size) return buf
+
+      const cacheKey = `${buf.length}_${config.imageLength}_${buf.subarray(0, 24).toString('hex')}_${buf.subarray(-24).toString('hex')}`
+      if (compressCache.has(cacheKey)) return compressCache.get(cacheKey)
+
+      // 只解码一次像素，后续按质量编码纯 JPEG，避免每轮重解 PNG
+      const raw = await sharp(buf).rotate().raw().toBuffer({ resolveWithObject: true })
+      const rawOpts = { raw: { width: raw.info.width, height: raw.info.height, channels: raw.info.channels } }
+      let quality = Math.max(35, Math.min(88, Math.round(85 * Math.sqrt(size / buf.length))))
+      let output = null
+      for (let pass = 0; pass < 4; pass++) {
+        output = await sharp(raw.data, rawOpts).jpeg({ quality }).toBuffer()
+        if (output.length <= size) break
+        quality = Math.max(15, quality - Math.max(10, Math.round(quality * 0.3)))
+      }
+
+      if (compressCache.size >= 24) compressCache.delete(compressCache.keys().next().value)
+      compressCache.set(cacheKey, output)
+      Bot.makeLog('debug', `图片压缩完成 ${(buf.length / 1048576).toFixed(2)}MB -> ${(output.length / 1024).toFixed(0)}KB`, data?.self_id)
       return output
     } catch (err) {
-      Bot.makeLog('error', ['图片压缩错误', err], data.self_id)
-      return file
+      Bot.makeLog('error', ['图片压缩错误', err.message], data?.self_id)
+      return buf || file
     }
   }
 
   async makeMarkdownImage (data, file, summary = '图片') {
-    if (sharp) file = await this.compressImage(data, file)
-    const buffer = await Bot.Buffer(file)
-    const image = (await this.makeBotImage(buffer)) || { url: await Bot.fileToUrl(file) }
-    if (!image.width || !image.height) {
+    let buffer = null
+    try { buffer = await readImageBuffer(file) } catch (err) {
+      Bot.makeLog('debug', ['读取图片失败，按原值处理', err.message], data?.self_id)
+    }
+
+    let finalFile = buffer || file
+    if (sharp && config.imageLength > 0) {
+      const compressed = await this.compressImage(data, finalFile)
+      if (Buffer.isBuffer(compressed)) { buffer = compressed; finalFile = compressed }
+    }
+
+    const image = (await this.makeBotImage(buffer || finalFile)) || { url: await Bot.fileToUrl(finalFile) }
+    if (!image.url) {
+      // 兜底：上传未成功且本地 URL 为空时尝试 SDK 公网转存
+      image.url = await Bot.fileToUrl(finalFile)
+    }
+    if (!warnedPrivateUrl && isPrivateHostUrl(image.url)) {
+      warnedPrivateUrl = true
+      Bot.makeLog(
+        'warn',
+        [
+          `原生 Markdown 图片回退使用了内网/本机地址（${image.url}），QQ 服务器无法拉取会导致图片加载慢甚至发送超时失败！`,
+          '建议：1) 开启 toBotUpload 并确保有可上传图片的 Bot/可用图床；2) 在 config/config/server.yaml 的 url 配置公网 HTTPS 地址并开放防火墙',
+        ],
+        data?.self_id,
+      )
+    }
+
+    if ((!image.width || !image.height) && buffer) {
       try {
         const size = imageSize(buffer)
         image.width = size.width
         image.height = size.height
       } catch (err) {
-        Bot.makeLog('error', ['图片分辨率检测错误', file, err], data.self_id)
+        Bot.makeLog('debug', ['图片分辨率检测失败', err.message], data?.self_id)
       }
     }
-    image.width = Math.floor(image.width * config.markdownImgScale)
-    image.height = Math.floor(image.height * config.markdownImgScale)
+    image.width = Math.floor((image.width || 0) * config.markdownImgScale)
+    image.height = Math.floor((image.height || 0) * config.markdownImgScale)
     if (Handler.has('QQBot.makeMarkdownImage')) {
       const res = await Handler.call('QQBot.makeMarkdownImage', data, { image, buffer, file, summary, config })
       if (res) typeof res === 'object' ? Object.assign(image, res) : (image.url = res)

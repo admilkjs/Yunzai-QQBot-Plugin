@@ -112,11 +112,11 @@ npm install
 
 ## 🍳 锅巴面板使用指南
 
-安装并启动 [Guoba-Plugin](https://github.com/guoba-yunzai/guoba-plugin) 后，在锅巴后台左侧菜单找到 **QQBot 适配器**（若菜单未刷新，重启 Yunzai 或强制刷新插件列表）。
+安装并启动 [Guoba-Plugin](https://github.com/guoba-yunzai/guoba-plugin) 后，在锅巴后台左侧菜单找到 **QQBot 适配器**。`guoba.support.js` 每次被锅巴加载时都会清缓存重读 `src/panel/schema.cjs`，因此 `git pull` 更新面板表单后**无需重启 Yunzai 后端**，只需在浏览器按 **Ctrl+F5（Mac 为 Cmd+Shift+R）强制刷新页面**清掉锅巴前端内存缓存即可看到最新表单。
 
 ### 六个页签一览（原生锅巴 Schema 组件）
 
-面板组件统一采用与锅巴生态（如 DF 插件 `CodeUpdate` schema）一致的原生表单组件风格：`Switch` 开关、`Input` / `InputPassword`（带 `placeholder`）、`InputNumber`、`Select` / `RadioGroup` / `AutoComplete`、字符串列表 `GTags` 与 `Select`（`mode: 'tags'`）、多行配置 `GSubForm`（必填项带 `rules` 校验）和进阶参数折叠组 `GCollapse`，不含自定义按钮操作组。
+面板组件统一采用与锅巴生态（如 DF 插件 `CodeUpdate` schema）一致的原生表单组件风格：`Switch` 开关、`Input` / `InputPassword`（带 `placeholder`）、`InputNumber`、`Select` / `RadioGroup` / `AutoComplete`、字符串列表 `GTags` 与 `Select`（`mode: 'tags'`）、多行配置 `GSubForm`（必填项带 `rules` 校验）、进阶参数折叠组 `GCollapse`，以及扫码区使用的 `GButtons` 操作按钮（绑定 `actions`）。
 
 | 页签 | 主要内容与组件 |
 | :--- | :--- |
@@ -340,11 +340,12 @@ bus:
 <details>
 <summary><b>Q：Markdown 图片发不出去或提示需要公网 URL？</b></summary>
 
-Markdown 图片通常需要 QQ 可访问的公网地址。可尝试：
+原生 Markdown 图片 `![](url)` 由 **QQ 服务端**去拉取图片，URL 必须公网可达。图片发得慢或发不出去通常按以下顺序排查：
 
-1. 保持 `toBotUpload: true` 让 Bot 先上传换取图床 URL；
-2. 在 `config/QQBot.yaml` 配置 `url`（Yunzai `config/config/server.yaml` 中的公网服务地址），使 `Bot.fileToUrl` 生成可公网访问的链接；
-3. 临时切换该机器人到 `legacy`（`#QQBotMD机器人QQ:legacy`）发送普通图片消息。
+1. **首选图床/机器人图床直接返回公网 URL**：保持 `toBotUpload: true`；如果有在线的非官方 QQ 机器人（`Bot.uin`），会自动用 `uploadImage` 换取腾讯图床 URL（单台 8 秒超时自动切下一台）；也可把 `imageUploadProvider` 设为 `chatglm` / `ukaka` / `xingye` 第三方图床（已内置 15 秒超时与失败回退）。
+2. **检查 Yunzai 本地 HTTP 地址**：当图床都失败时插件回退 `Bot.fileToUrl`，读取的是 Yunzai 根目录 **`config/config/server.yaml`** 的 `url`。如果它还是默认的 `http://localhost:2536` 或内网地址（如 `http://172.16.x.x:2536`），QQ 服务器会访问它自己的 localhost 或连不通你的内网，导致拉取超时后才降级重发（表现为「上传/发送图片特别慢」）。请改成公网可达的域名或公网 IP（并放行端口/配置 HTTPS）。
+3. **图片过大**：`imageLength`（默认 `3` MB）超限时插件会自动压缩为 JPEG，但上传大文件本身仍受网络带宽影响；可适当调低阈值（如 `1.5`）并开启 `simplifiedSdkLog` 减少日志 I/O。
+4. 临时应急可切换该机器人到 `legacy` 发送普通图片消息（`#QQBotMD机器人QQ:legacy`）。
 
 </details>
 

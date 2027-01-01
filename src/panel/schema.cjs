@@ -20,7 +20,7 @@ const collapse = (label, schemas, defaultExpand = false) => ({
   componentProps: { defaultExpand, schemas },
 })
 
-export function buildSchemas () {
+function buildSchemas () {
   return [
     group('基础与权限'),
     {
@@ -293,3 +293,5 @@ export function buildSchemas () {
     ]),
   ]
 }
+
+module.exports = { buildSchemas }
