@@ -10,24 +10,13 @@
 # 可选：master（仅主人）、owner（仅群主/主人）、admin（管理员）、all（所有人）
 permission: master
 
-# 是否把文本里的公网链接自动转成二维码图片和按钮（布尔 true/false）
+# 是否把文本里的公网链接附带二维码图片（base64 直发）和按钮（布尔 true/false）
 # 若希望自定义链接匹配规则，也可在 YAML 中直接填写正则字符串，如 "https?://\\S+"
 toQRCode: true
 
 # 是否把按钮的 callback 回调转为普通指令消息再交给 Yunzai 插件处理
 # 关闭后按钮点击只触发 INTERACTION 回调提示，不触发指令；非回调按钮不受影响
 toCallback: true
-
-# 是否允许借用其他在线机器人的 uploadImage/uploadRecord 上传图片和语音（建议开启）
-# 使用第三方图床时仍需保持 true，以便失败时有回退渠道
-toBotUpload: true
-
-# 图片上传渠道：
-#   bot     - 默认，调用在线 QQ/其他机器人自带的上传接口（得到 QQ 图床链接）
-#   chatglm - ChatGLM 图床（无需 cookie，走公开接口）
-#   ukaka   - Ukaka 签名图床
-#   xingye  - 星野图床
-imageUploadProvider: bot
 
 # 撤回频道/频道私聊消息时是否同时隐藏（QQ 频道接口的 hide 参数）
 hideGuildRecall: false
@@ -53,7 +42,7 @@ callStats: false
 userStats: false
 
 # 默认是否使用原生 Markdown 发送（推荐 true）
-# 原生 Markdown 直接发送 markdown.content 文本 + 按钮键盘 + 图片链接，不再使用模板（custom_template_id/params）
+# 原生 Markdown 发送 markdown.content 文本 + 按钮键盘；图片统一走 segment.image（base64/Buffer 官方富媒体上传），不再使用模板或图床
 # 设为 false 则默认使用普通消息发送（也可对单个机器人用 #QQBotMD机器人QQ:legacy 切回普通消息）
 nativeMarkdown: true
 
@@ -74,11 +63,10 @@ filterLog: {}
 # 是否简化 SDK 日志：true 时不打印 recv from ...，发送日志简化为 send to Group(xxx): <markdown><button>
 simplifiedSdkLog: false
 
-# Markdown 图片在 `![desc #宽px #高px]` 声明中的尺寸缩放倍数（0.5 为缩小一半，1 为原尺寸，1.5 为放大一半）
-markdownImgScale: 1.0
-
-# 发送图片压缩阈值（单位 MB，支持小数如 0.5）：超过该大小用 sharp 压缩为 JPEG
-# 设为 0 关闭压缩（关闭后不会动态加载 sharp）。也可发送 `#QQBot图片限制0.5` 修改
+# 图片 base64 与 Buffer 发送的分界阈值（单位 MB，支持小数如 0.5，默认 3）
+# 不超过该体积的图片转成 base64:// 发送；超过则直接传 Buffer，避免超大 base64 字符串占内存
+# 所有图片均通过 qq-official-bot 的 segment.image 走官方富媒体上传（无需图床、无需公网 URL）
+# 也可发送 `#QQBot图片限制3` 修改
 imageLength: 3
 
 # 自定义内部分隔符（留空自动：Windows 使用私有 Unicode 字符，其他系统使用冒号 :）

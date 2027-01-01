@@ -1,6 +1,20 @@
 import { config } from './config.js'
 import { Runtime, Handler } from './utils.js'
 import { sendFiles } from './media/file.js'
+import * as QQBotSdk from 'qq-official-bot'
+
+const sdkSegment = QQBotSdk.segment || QQBotSdk.default?.segment
+const makeImageSeg = (file) => (sdkSegment?.image ? sdkSegment.image(file) : { type: 'image', data: { file } })
+
+function briefForLog (item) {
+  if (!Array.isArray(item)) return item
+  return item.map((seg) => {
+    if (seg?.type !== 'image') return seg
+    if (seg.data && 'file' in seg.data) return { ...seg, data: { ...seg.data, file: '[图片 base64/Buffer]' } }
+    if ('file' in seg) return { ...seg, file: '[图片 base64/Buffer]' }
+    return { type: 'image' }
+  })
+}
 
 const HOOKS = { raw: 'QQBot.makeRawMarkdownMsg', legacy: 'QQBot.makeMsg' }
 const norm = (item) => (item && typeof item === 'object' ? { ...item } : { type: 'text', text: item })
@@ -42,8 +56,9 @@ async function buildRaw (ctx, data, msg) {
   let reply
   const items = (Array.isArray(msg) ? msg : [msg]).map(norm)
   const preImages = await Promise.all(
-    items.map(i => (i.type === 'image' ? adapter.makeMarkdownImage(data, i.file, i.summary).catch(() => null) : Promise.resolve(null))),
+    items.map(i => (i.type === 'image' ? adapter.makeImage(i.file, data) : Promise.resolve(null))),
   )
+  const qrPromises = []
 
   for (let idx = 0; idx < items.length; idx++) {
     let i = items[idx]
@@ -63,14 +78,18 @@ async function buildRaw (ctx, data, msg) {
       case 'at':
         content += i.qq === 'all' ? '@everyone' : `<@${i.qq?.replace?.(`${data.self_id}${adapter.sep}`, '')}>`
         break
-      case 'text':
-        content += await adapter.makeRawMarkdownText(data, i.text, button)
-        break
-      case 'image': {
-        const { des, url } = preImages[idx] || (await adapter.makeMarkdownImage(data, i.file, i.summary))
-        content += `${des}${url}`
+      case 'text': {
+        const qrMatch = adapter.toQRCodeRegExp ? i.text.match(adapter.toQRCodeRegExp) : null
+        for (const url of qrMatch || []) {
+          button.push(...adapter.makeButtons(data, [[{ text: url, link: url }]]))
+          qrPromises.push(adapter.makeQRCode(url))
+        }
+        content += await adapter.makeRawMarkdownText(i.text)
         break
       }
+      case 'image':
+        messages.push([makeImageSeg(preImages[idx] ?? i.file)])
+        break
       case 'markdown':
         if (typeof i.data === 'object') messages.push([{ type: 'markdown', ...i.data }])
         else content += i.data
@@ -91,10 +110,11 @@ async function buildRaw (ctx, data, msg) {
         else messages.push([i.data])
         break
       default:
-        content += await adapter.makeRawMarkdownText(data, JSON.stringify(i), button)
+        content += await adapter.makeRawMarkdownText(JSON.stringify(i))
     }
   }
 
+  for (const qrFile of await Promise.all(qrPromises)) messages.push([makeImageSeg(qrFile)])
   if (content) messages.unshift([{ type: 'markdown', content }])
   for (const item of messages) {
     if (item[0]?.type === 'markdown') item.push(...button.splice(0, 5))
@@ -119,9 +139,9 @@ async function buildLegacy (ctx, data, msg, isGuild = false) {
   let reply
 
   const items = (Array.isArray(msg) ? msg : [msg]).map(norm)
-  const preCompressed = adapter.sharp
-    ? await Promise.all(items.map(i => (i.type === 'image' ? adapter.compressImage(data, i.file) : Promise.resolve(i.file))))
-    : null
+  const preImages = await Promise.all(
+    items.map(i => (i.type === 'image' ? adapter.makeImage(i.file, data) : Promise.resolve(i.file))),
+  )
 
   for (let idx = 0; idx < items.length; idx++) {
     const rawItem = items[idx]
@@ -148,7 +168,7 @@ async function buildLegacy (ctx, data, msg, isGuild = false) {
       case 'image':
         if (isGuild) {
           if (i.type === 'image') {
-            if (preCompressed) i.file = preCompressed[idx]
+            i.file = preImages[idx] ?? i.file
             message.push(i)
             messages.push(message)
             message = []
@@ -157,7 +177,7 @@ async function buildLegacy (ctx, data, msg, isGuild = false) {
           i = { type: 'text', text: `文件：${i.file}` }
           break
         }
-        if (i.type === 'image' && preCompressed) i.file = preCompressed[idx]
+        if (i.type === 'image') i.file = preImages[idx] ?? i.file
         flushIfMedia()
         break
       case 'file':
@@ -206,7 +226,7 @@ async function buildLegacy (ctx, data, msg, isGuild = false) {
       const match = i.text.match(adapter.toQRCodeRegExp)
       for (const url of match || []) {
         const imgFile = await adapter.makeQRCode(url)
-        const qr = segment.image(isGuild ? imgFile : await Bot.fileToUrl(imgFile))
+        const qr = makeImageSeg(imgFile)
         if (message.length) {
           messages.push(message)
           message = []
@@ -258,14 +278,14 @@ function makeDeliver (data, rets, logLabel = '发送消息') {
   return async (msgs, send, source) => {
     for (const item of msgs) {
       try {
-        Bot.makeLog('debug', [logLabel, item], data.self_id)
+        Bot.makeLog('debug', [logLabel, briefForLog(item)], data.self_id)
         const ret = await send(item, source)
         Bot.makeLog('debug', [`${logLabel}返回`, ret], data.self_id)
         rets.data.push(ret)
         if (ret?.id) rets.message_id.push(ret.id)
         Bot[data.self_id].dau.setDau('send_msg', data)
       } catch (err) {
-        logger.error(data.self_id, `${logLabel}错误`, item, err)
+        logger.error(data.self_id, `${logLabel}错误`, briefForLog(item), err?.message || err)
         rets.error.push(err)
         return false
       }

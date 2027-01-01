@@ -9,7 +9,7 @@
 [![Panel](https://img.shields.io/badge/Panel-Guoba--Plugin-FF6A00?style=flat-square)](https://github.com/guoba-yunzai/guoba-plugin)
 [![SDK](https://img.shields.io/badge/SDK-qq--official--bot%401.3.6-blue?style=flat-square)](https://www.npmjs.com/package/qq-official-bot)
 
-支持 **QQ 群聊 / 单聊（C2C）/ 频道 / 频道私聊**，提供 Markdown 多模式发送、图片压缩与多图床上传、文件分片上传、DAU/调用统计，以及 **Guoba-Plugin（锅巴）可视化配置面板**。
+支持 **QQ 群聊 / 单聊（C2C）/ 频道 / 频道私聊**，提供原生 Markdown 发送、图片 base64/Buffer 官方富媒体直传、文件分片上传、DAU/调用统计，以及 **Guoba-Plugin（锅巴）可视化配置面板**。
 
 </div>
 
@@ -38,8 +38,8 @@
 | :------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **多场景收发**      | 群聊、C2C 好友私聊、频道子频道、频道私聊（DMS）；支持文本、图片、语音（silk/ffmpeg 转码）、视频、表情、按钮、文件                                            |
 | **引用与回复修复**  | 普通回复通过 `msg_id`（`source.id`）发送，`event_` 回调回复通过 `event_id` 发送；自动限制 **300 秒被动回复窗口**，避免「消息 ID 过期」报错                   |
-| **Markdown 多模式** | 默认统一使用**原生 Markdown**（`markdown.content` 直接文本 + 按钮键盘 + 图片链接），无需模板；支持按机器人切换 `legacy` 普通消息，发送失败自动降级普通消息 |
-| **图片链路**        | 支持 Bot 自带图床与 ChatGLM / Ukaka / 星野第三方图床；内置 `sharp` 超限图片自动压缩（阈值可调，支持 `0.5`MB 等小数）与尺寸缩放 `markdownImgScale`            |
+| **Markdown 多模式** | 默认统一使用**原生 Markdown**（`markdown.content` 文本 + 按钮键盘，图片单独作为原生图片段发送），无需模板；支持按机器人切换 `legacy` 普通消息，发送失败自动降级普通消息 |
+| **图片链路**        | 统一使用 `qq-official-bot` 的 `segment.image` 走官方富媒体上传：**默认 base64**，超过 `imageLength`（默认 3MB）自动改用 **Buffer**，无需图床、无需公网 URL、不依赖 `sharp` |
 | **文件链路**        | 支持 URL 直传、Base64 上传、分片上传与自动降级；支持强制分片参数、自动推断文件名、合并撤回 ID                                                                |
 | **统计与过滤**      | DAU / 日活趋势截图（`#QQBotDAU`、`#QQBotDAUpro`）、插件调用统计、用户留存统计（LevelDB）、前台日志精确过滤                                                   |
 | **面板与配置**      | 基于锅巴面板渲染；`config/QQBot.yaml` 自带详尽中文注释，面板保存不丢注释，普通选项实时生效                                                                   |
@@ -67,8 +67,6 @@ npm install
 ```
 
 > [!NOTE]
-> `sharp` 在 `npm install` 时会自动安装对应平台的预编译二进制。若使用 pnpm/yarn 请注意允许 `sharp` 的安装脚本或直接使用 npm 安装。未安装成功时插件仍可运行，仅图片压缩功能自动关闭并输出错误日志。
-
 ### 3. 获取 QQ 开放平台参数
 
 1. 打开 [QQ 开放平台](https://q.qq.com) → **创建机器人**。
@@ -122,7 +120,7 @@ npm install
 | :--- | :--- |
 | **基础与权限** | `permission`（`Select`）、分隔符 `sep`（`Input`），以及二维码、按钮回调、`toQQUin`、`toImg`、按钮开关、入群欢迎、一键群发等一组 `Switch` |
 | **账号与连接** | 账号子表单 `panel.tokens`（`GSubForm` + `InputPassword` + `Switch`）、WS 中转站（`GSubForm`）、SDK 连接参数（`GCollapse`），以及下方「扫码添加 QQBot」配置区 |
-| **Markdown 与图片** | 默认原生 Markdown 开关（`Switch`）、单机器人 `raw`/`legacy` 模式覆盖（`GSubForm` + `Select`）、图床渠道（`Select`）、压缩阈值与图片尺寸缩放（`InputNumber`） |
+| **Markdown 与图片** | 默认原生 Markdown 开关（`Switch`）、单机器人 `raw`/`legacy` 模式覆盖（`GSubForm` + `Select`）、图片 Buffer 阈值 `imageLength`（`InputNumber`） |
 | **文件发送** | 文件策略 `Switch` 组 + 高级文件选项（`GCollapse` 内 `Switch`） |
 | **统计与过滤** | `dauDB` 单选组（`RadioGroup`）、调用/用户统计 `Switch`，以及按机器人配置过滤文本的 `GSubForm`（关键词用 `Select` `mode: 'tags'`，支持逗号/空格分隔输入） |
 | **状态与维护** | SDK 日志级别 `bot.logLevel`（`Select`）、简化日志 `simplifiedSdkLog`（`Switch`）、断线自动重连 `bot.autoReconnect`（`Switch`）以及心跳间隔、重连间隔（`GCollapse` 内 `InputNumber`）等真实生效的维护参数 |
@@ -143,8 +141,8 @@ npm install
 - **不丢注释**：面板保存通过 YAML AST 按路径写入 `config/QQBot.yaml`，保留默认模板和所有已有的中文注释，也不会覆盖面板未涉及的其他自定义键。
 - **不会写脏配置**：`panel.*` 前缀的表单辅助字段（如重连目标输入框、状态快照框）仅作界面交互，保存时会被自动过滤，不会写进 YAML。
 - **实时生效 vs 重启/重连生效**：
-  - **立即生效**：权限、各类开关、`nativeMarkdown` / `markdown` 模式覆盖、图床渠道、`imageLength`、图片缩放、文件策略、日志过滤等。
-  - **需重启或重连后生效**：`token` 账号列表变更、`bot.sandbox` / `bot.maxRetry` / `bot.timeout`、新增 `bus` 中转、`dauDB` 存储引擎切换、`imageLength` 由非 0 改为 0 关闭 sharp 加载等。
+  - **立即生效**：权限、各类开关、`nativeMarkdown` / `markdown` 模式覆盖、`imageLength`、文件策略、日志过滤等。
+  - **需重启或重连后生效**：`token` 账号列表变更、`bot.sandbox` / `bot.maxRetry` / `bot.timeout`、新增 `bus` 中转、`dauDB` 存储引擎切换等。
 
 ---
 
@@ -161,7 +159,7 @@ npm install
 | `#QQBot取消扫码` | `#QQBot取消扫码` | 取消当前正在进行的扫码登录任务 |
 | `#QQBot设置` + 开关名 + 开启/关闭 | `#QQBot设置按钮回调开启`                                          | 切换开关：`二维码`、`按钮回调`、`转换`、`转图片`、`调用统计`、`用户统计`               |
 | `#QQBotMD` + 机器人QQ + `:` + `raw/legacy` | `#QQBotMD114:raw`<br>`#QQBotMD114:legacy` | 覆盖单个机器人的发送方式：`raw` 原生 Markdown、`legacy` 普通消息（不再支持模板 ID） |
-| `#QQBot图片限制` + 数字           | `#QQBot图片限制0.5`                                               | 设置图片压缩大小上限（MB），需 `sharp` 可用                                            |
+| `#QQBot图片限制` + 数字           | `#QQBot图片限制0.5`                                               | 设置图片 base64 / Buffer 分界阈值（MB），超过该大小直接走 Buffer                       |
 | `#QQBotDAU` / `#QQBotDAUpro`      | `#QQBotDAU114`<br>`#QQBotDAUpro114`                               | 查看文本版今日/昨日/近 N 日均值统计 / 截图版日活与调用占比图（可带 QQ 号查指定机器人） |
 | `#QQBot调用统计`                  | `#QQBot调用统计`                                                  | 查看调用次数 Top10（需开启 `callStats`）                                               |
 | `#QQBot用户统计`                  | `#QQBot用户统计`                                                  | 查看用户总量/新增/留存对比（需开启 `userStats` 且 `dauDB` 为 `level`）                 |
@@ -182,10 +180,7 @@ npm install
 | `permission`          | `master` | 管理指令权限（`master` / `owner` / `admin` / `all`）                |
 | `toQRCode`            | `true`   | 文本链接自动转二维码图片+按钮（可在 YAML 改为正则字符串自定义匹配） |
 | `toCallback`          | `true`   | 回调按钮触发时是否转为普通指令消息                                  |
-| `toBotUpload`         | `true`   | 是否允许调用机器人接口上传图片/语音                                 |
-| `imageUploadProvider` | `bot`    | 图片上传渠道：`bot` / `chatglm` / `ukaka` / `xingye`                |
-| `imageLength`         | `3`      | 图片压缩阈值（MB），超限时压缩为 JPEG，`0` 关闭                     |
-| `markdownImgScale`    | `1`      | Markdown 图片声明宽高缩放倍数                                       |
+| `imageLength`         | `3`      | 图片 base64 / Buffer 分界阈值（MB），超过该体积直接传 Buffer         |
 | `sendButton`          | `true`   | 非 MD 消息是否发送按钮键盘                                          |
 | `simplifiedSdkLog`    | `false`  | 简化 SDK 收发日志，减少刷屏                                         |
 | `sep`                 | `''`     | 内部分隔符（留空自动判断，勿随意改动）                              |
@@ -198,8 +193,6 @@ npm install
 permission: master
 toQRCode: true
 toCallback: true
-toBotUpload: true
-imageUploadProvider: bot
 hideGuildRecall: false
 groupIncreaseMsg: true
 oneKeySendGroupMsg: true
@@ -214,7 +207,6 @@ markdown: {}
 sendButton: true
 filterLog: {}
 simplifiedSdkLog: false
-markdownImgScale: 1
 imageLength: 3
 sep: ''
 
@@ -275,7 +267,6 @@ token:
 | Handler 名称               | 触发时机                 | 返回值约定                                                                                  |
 | :------------------------- | :----------------------- | :------------------------------------------------------------------------------------------ |
 | `QQBot.group.sendMsg`      | 发送群消息前             | 返回非 `false` 时接管发送并直接返回该结果；返回 `false` 走默认发送                          |
-| `QQBot.makeMarkdownImage`  | 生成 Markdown 图片链接前 | 返回对象合并进 `image`（含 `url`/`width`/`height`），返回字符串则覆盖 `image.url`           |
 | `QQBot.makeRawMarkdownMsg` | 构造原生 MD 消息段时     | 返回非空且非 `false` 时接管消息数组结果；`payload.make(nextMsg)` 可递归构造不走钩子的子消息 |
 | `QQBot.makeMsg`            | 构造普通消息段时         | 同上                                                                                        |
 
@@ -338,14 +329,13 @@ bus:
 
 
 <details>
-<summary><b>Q：Markdown 图片发不出去或提示需要公网 URL？</b></summary>
+<summary><b>Q：图片现在是怎么发送的？还需要配置公网 URL 或图床吗？</b></summary>
 
-原生 Markdown 图片 `![](url)` 由 **QQ 服务端**去拉取图片，URL 必须公网可达。图片发得慢或发不出去通常按以下顺序排查：
+不需要图床，也不要求 `server.yaml` 配置公网 URL。所有图片统一构造成 `qq-official-bot` 的 `segment.image`：
 
-1. **首选图床/机器人图床直接返回公网 URL**：保持 `toBotUpload: true`；如果有在线的非官方 QQ 机器人（`Bot.uin`），会自动用 `uploadImage` 换取腾讯图床 URL（单台 8 秒超时自动切下一台）；也可把 `imageUploadProvider` 设为 `chatglm` / `ukaka` / `xingye` 第三方图床（已内置 15 秒超时与失败回退）。
-2. **检查 Yunzai 本地 HTTP 地址**：当图床都失败时插件回退 `Bot.fileToUrl`，读取的是 Yunzai 根目录 **`config/config/server.yaml`** 的 `url`。如果它还是默认的 `http://localhost:2536` 或内网地址（如 `http://172.16.x.x:2536`），QQ 服务器会访问它自己的 localhost 或连不通你的内网，导致拉取超时后才降级重发（表现为「上传/发送图片特别慢」）。请改成公网可达的域名或公网 IP（并放行端口/配置 HTTPS）。
-3. **图片过大**：`imageLength`（默认 `3` MB）超限时插件会自动压缩为 JPEG，但上传大文件本身仍受网络带宽影响；可适当调低阈值（如 `1.5`）并开启 `simplifiedSdkLog` 减少日志 I/O。
-4. 临时应急可切换该机器人到 `legacy` 发送普通图片消息（`#QQBotMD机器人QQ:legacy`）。
+1. 插件先把本地路径 / `file://` / 网络 URL / `base64://` / `Buffer` 图片读成二进制（网络下载带 15 秒超时）；
+2. 不超过 `imageLength`（默认 3MB）的图片转成 `base64://` 字符串，超过的直接传 `Buffer`（省去大字符串 base64 编码开销）；
+3. SDK 收到后走 QQ 官方富媒体上传接口（v2 群聊/单聊走分片上传拿 `file_info` 再发 `msg_type:7`，频道走 multipart 上传），完全不依赖外部图床或 QQ 拉取你的内网地址。发送日志中图片内容已做脱敏摘要，不会打印整段 base64。
 
 </details>
 

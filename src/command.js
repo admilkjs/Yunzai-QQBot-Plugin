@@ -11,12 +11,6 @@ export const setMap = {
   用户统计: 'userStats'
 }
 
-export function getUploadLabel () {
-  const labels = { bot: 'Bot图链', chatglm: 'ChatGLM图床', ukaka: 'Ukaka签名图床', xingye: '星野图床' }
-  if (config.toBotUpload === false) return '关闭'
-  return `开启(${labels[config.imageUploadProvider] || labels.bot})`
-}
-
 export async function help (plugin) {
   plugin.reply([' ', segment.button(
     [
@@ -26,7 +20,6 @@ export async function help (plugin) {
       { text: '用户统计', callback: '#QQBot用户统计' }
     ],
     [
-      { text: `图片上传:${getUploadLabel()}`, callback: '#QQBot帮助' },
       { text: `${config.toCallback ? '关闭' : '开启'}按钮回调`, callback: `#QQBot设置按钮回调${config.toCallback ? '关闭' : '开启'}` },
       { text: `${config.callStats ? '关闭' : '开启'}调用统计`, callback: `#QQBot设置调用统计${config.callStats ? '关闭' : '开启'}` }
     ],
@@ -72,10 +65,9 @@ export async function saveMarkdown (plugin, adapter) {
 export async function saveImageLength (plugin, adapter) {
   const val = +plugin.e.msg.replace(/^#q+bot图片限制/i, '').trim()
   if (!(val > 0)) return plugin.reply('请输入大于 0 的数字（单位 MB，支持 0.5 等小数）', true)
-  if (!adapter.sharp) return plugin.reply('请检查 sharp 是否正确安装', true)
   config.imageLength = val
   await adapter.saveConfig()
-  plugin.reply(`图片大小已限制为 ${val}MB`, true)
+  plugin.reply(`图片阈值已设置为 ${val}MB：以下走 base64，超过走 Buffer 上传`, true)
 }
 
 export async function saveSetting (plugin, adapter) {
