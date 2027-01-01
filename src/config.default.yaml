@@ -1,0 +1,148 @@
+# =============================================================================
+# QQBot-Plugin 配置文件（由插件自动补全缺失默认值并保留本文件注释）
+# 修改方式：
+#   1. 推荐：锅巴面板（Guoba-Plugin）→ QQBot 适配器设置，可视化编辑并保留注释
+#   2. 手动：直接修改本文件后，发送 `#QQBot刷新config` 重载（账号/连接类需重启或重连）
+# 字段含义同时也可在锅巴面板对应表单项的「?」提示与底部灰色说明中查看。
+# =============================================================================
+
+# 管理指令（#QQBot设置 / #QQBotMD / #QQBot账号 等）的使用权限
+# 可选：master（仅主人）、owner（仅群主/主人）、admin（管理员）、all（所有人）
+permission: master
+
+# 是否把文本里的公网链接自动转成二维码图片和按钮（布尔 true/false）
+# 若希望自定义链接匹配规则，也可在 YAML 中直接填写正则字符串，如 "https?://\\S+"
+toQRCode: true
+
+# 是否把按钮的 callback 回调转为普通指令消息再交给 Yunzai 插件处理
+# 关闭后按钮点击只触发 INTERACTION 回调提示，不触发指令；非回调按钮不受影响
+toCallback: true
+
+# 是否允许借用其他在线机器人的 uploadImage/uploadRecord 上传图片和语音（建议开启）
+# 使用第三方图床时仍需保持 true，以便失败时有回退渠道
+toBotUpload: true
+
+# 图片上传渠道：
+#   bot     - 默认，调用在线 QQ/其他机器人自带的上传接口（得到 QQ 图床链接）
+#   chatglm - ChatGLM 图床（无需 cookie，走公开接口）
+#   ukaka   - Ukaka 签名图床
+#   xingye  - 星野图床
+imageUploadProvider: bot
+
+# 撤回频道/频道私聊消息时是否同时隐藏（QQ 频道接口的 hide 参数）
+hideGuildRecall: false
+
+# 被邀请进群时是否自动发送欢迎消息（主动消息）
+# 自定义消息内容：复制 src/template/groupIncreaseMsg_default.js 为同目录 groupIncreaseMsg.js 修改
+groupIncreaseMsg: true
+
+# 是否启用 `#QQBot一键群发` 指令（需先按模板准备文案）
+oneKeySendGroupMsg: true
+
+# 是否把 openid/user_id 转换为 QQ 号显示（依赖 ws-plugin 的 #ws绑定 数据）
+# 开启后可配合 `#QQBot设置转换开启` 使用
+toQQUin: false
+
+# 合并转发消息是否优先调用 ws-plugin 的截图渲染（依赖 ws-plugin 的 ws.tool.toImg）
+toImg: true
+
+# 是否统计各插件/函数调用次数（`#QQBot调用统计` 查看，默认关闭）
+callStats: false
+
+# 是否统计用户新增/留存等数据（`#QQBot用户统计` 查看，默认关闭）
+userStats: false
+
+# Markdown 配置（注意：本节点同时存放全局占位符和按机器人覆盖的设置）
+#   template: 模板 key 占位顺序字符串，对应 QQ 开放平台模板中的参数 key（每个字符对应一个参数）
+#   <机器人QQ>: 该机器人的 Markdown 模式或模板 ID：
+#               填模板 ID → 使用该自定义模板发送 MD；填 raw → 原生 MD 文本+按钮；填 legacy → 普通消息
+markdown:
+  template: abcdefghij
+
+# 未开启全局 Markdown（上面 markdown 里没有对应机器人配置）时，是否仍发送按钮消息
+sendButton: true
+
+# 按机器人自定义模板参数映射，优先级高于 markdown.template：
+#   BotQQ:
+#     custom_template_id: 你的QQ开放平台模板ID
+#     keys: [key1, key2]   # 与模板参数对应的 key 顺序
+# 可在锅巴面板「Markdown 与图片」中用子表单可视化添加
+customMD: {}
+
+# Markdown 模板后缀自动补参（全局 MD 模式下自动追加到 params，若该 key 已有非空值则跳过）：
+#   BotQQ:
+#     - key: key1
+#       values: ["{{ e.msg.replace(/^#/g, '\\/') }}"]   # {{ }} 内支持以 e（当前事件）为上下文的 JS 表达式
+mdSuffix: {}
+
+# Markdown 底部固定按钮（按钮总数少于 5 且模板非空时插入到指定行）：
+#   BotQQ:
+#     position: 1        # 插入位置（第几行按钮，1~5）
+#     values:            # 按钮数组（字段同 segment.button / 本插件按钮对象）
+#       - text: 按钮文字
+#         callback: '#指令'   # 或用 link: 'https://...' / input: '输入文字'
+#         show: { type: random, data: 50 }   # 可选：50% 概率显示（data 为 0~100 百分比）
+btnSuffix: {}
+
+# 前台日志过滤（完整消息精确匹配，非关键词匹配！）：
+# 用于屏蔽某些刷屏插件的日志（如修仙、宝可梦）。只会过滤本 QQBot 适配器的收发日志，谨慎开启。
+#   BotQQ:
+#     - 要屏蔽的完整消息文本
+filterLog: {}
+
+# 是否简化 SDK 日志：true 时不打印 recv from ...，发送日志简化为 send to Group(xxx): <markdown><button>
+simplifiedSdkLog: false
+
+# Markdown 图片在 `![desc #宽px #高px]` 声明中的尺寸缩放倍数（0.5 为缩小一半，1 为原尺寸，1.5 为放大一半）
+markdownImgScale: 1.0
+
+# 发送图片压缩阈值（单位 MB，支持小数如 0.5）：超过该大小用 sharp 压缩为 JPEG
+# 设为 0 关闭压缩（关闭后不会动态加载 sharp）。也可发送 `#QQBot图片限制0.5` 修改
+imageLength: 3
+
+# 自定义内部分隔符（留空自动：Windows 使用私有 Unicode 字符，其他系统使用冒号 :）
+# 一般无需修改；仅当与其他适配器 ID 拼接冲突时调整
+sep: ""
+
+# 文件消息（segment.file）发送链路配置：
+file:
+  # 总开关：false 时忽略所有文件消息段
+  enable: true
+  # 网络 URL 文件优先让 QQ 服务端按 URL 直拉（无需本地下载，失败自动降级）
+  preferUrlUpload: true
+  # 群文件小于分片阈值时优先使用 base64 一次性上传
+  groupBase64Upload: true
+  # 私聊文件默认使用分片上传（QQ 私聊分片接口兼容性更好）
+  privateForceChunk: true
+  # 允许 segment.file(url, name, true) 或对象 { file, name, force_chunk: true } 强制走分片
+  allowForceChunk: true
+  # 未显式给文件名时自动从 URL / 文件魔数推断后缀和文件名
+  autoExtractName: true
+  # 把文件消息返回的 id 合并进 reply 返回值的 message_id，方便统一撤回
+  appendRecallIds: true
+
+# WebSocket 中转站（IP 白名单/降低成本用）：
+#   BotQQ: example.com   （机器人QQ或AppID → 中转域名，不带 https://）
+# 填写后 API 请求走 https://域名/proxy?url=...，WS 连接走 wss://域名/ws?url=...
+# 后端搭建参考：https://github.com/Admilkk/QQBotWs
+bus: {}
+
+# DAU 统计数据存储引擎：
+#   redis - 存 Redis（占内存小，调用统计/用户数等部分指标依赖缓存不持久）
+#   level - 存本地 LevelDB（data 在插件 db/ 目录，统计维度最全，支持 `#QQBotDAUpro` 更多字段）
+#   false / off - 关闭 DAU 统计（`dau` 相关接口为 no-op）
+dauDB: redis
+
+# qq-official-bot SDK 底层参数：
+bot:
+  # 是否连接 QQ 沙箱环境（沙箱仅测试用，正式服设 false）
+  sandbox: false
+  # 断线最大重连次数：在锅巴面板中填 0 表示无限重连（YAML 中会自动写为 .inf / Infinity）
+  maxRetry: 0
+  # HTTP 请求超时时间（毫秒）
+  timeout: 30000
+
+# 机器人账号列表，每项格式：
+#   机器人QQ号:AppID:Token:AppSecret:是否群Bot(1/0):是否频道私域(1/0)
+# 也可在锅巴面板「账号与连接」中用账号子表单编辑（密码框输入，保存自动拼装）
+token: []

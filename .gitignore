@@ -4,6 +4,8 @@ test
 templates
 **/test.js
 node_modules
-Model/template/markdownTemplate.js
-Model/template/groupIncreaseMsg.js
-Model/template/oneKeySendGroupMsg.js
+bun.lock
+src/template/markdownTemplate.js
+src/template/groupIncreaseMsg.js
+src/template/oneKeySendGroupMsg.js
+Model/template/
