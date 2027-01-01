@@ -1,6 +1,8 @@
 import fs from 'node:fs'
-import { join } from 'node:path'
-import { pluginPath } from '../utils.js'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const pluginPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 const LINE_FIELD_JS = fs.readFileSync(join(pluginPath, 'resources/script/line-field.js'), 'utf8')
 

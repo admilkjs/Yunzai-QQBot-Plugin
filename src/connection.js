@@ -1,4 +1,5 @@
-import { Bot as QQBot, ReceiverMode } from 'qq-official-bot'
+import * as QQBotSdk from 'qq-official-bot'
+const QQBot = QQBotSdk.Bot
 import { config } from './config.js'
 import Dau from './stats/dau.js'
 
@@ -72,12 +73,13 @@ export async function connect (ctx, token) {
     maxRetries: maxRetry,
     handleProcessErrors: false,
     intents: ['GUILDS', 'GUILD_MEMBERS', 'GUILD_MESSAGE_REACTIONS', 'DIRECT_MESSAGE', 'INTERACTION', 'MESSAGE_AUDIT'],
-    mode: ReceiverMode.WEBSOCKET,
+    mode: QQBotSdk.ReceiverMode?.WEBSOCKET || 'websocket',
   }
   if (Number(parts[4])) opts.intents.push('GROUP_AND_C2C_EVENT')
   opts.intents.push(Number(parts[5]) ? 'GUILD_MESSAGES' : 'PUBLIC_GUILD_MESSAGES')
   if (opts.sandbox && !config.bus?.[id]) opts.apiBaseUrl = 'https://sandbox.api.sgroup.qq.com'
 
+  for (const k of Object.keys(opts)) if (opts[k] === undefined || opts[k] === null) delete opts[k]
   const sdk = new QQBot(opts)
   if (config.bus?.[id]) patchBus(sdk, opts, config.bus[id])
 
@@ -135,10 +137,15 @@ export async function connect (ctx, token) {
     },
   }
 
+  sdk.config = { ...sdk.config, ...opts }
+
   const bot = Bot[id]
   sdk.logger = {}
+  const levelRank = { trace: 0, debug: 1, info: 2, mark: 2, warn: 3, error: 4, fatal: 5 }
+  const minRank = levelRank[opts.logLevel] ?? levelRank.info
   for (const level of ['trace', 'debug', 'info', 'mark', 'warn', 'error', 'fatal']) {
     sdk.logger[level] = (...args) => {
+      if ((levelRank[level] ?? 0) < minRank) return
       if (config.simplifiedSdkLog) {
         if (args?.[0]?.match?.(/^send to/)) args[0] = args[0].replace(/<(.+?)(,.*?)>/g, (v, k1) => `<${k1}>`)
         else if (args?.[0]?.match?.(/^recv from/)) return

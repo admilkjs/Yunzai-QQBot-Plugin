@@ -114,20 +114,24 @@ npm install
 
 安装并启动 [Guoba-Plugin](https://github.com/guoba-yunzai/guoba-plugin) 后，在锅巴后台左侧菜单找到 **QQBot 适配器**（若菜单未刷新，重启 Yunzai 或强制刷新插件列表）。
 
-### 六个页签一览
+### 六个页签一览（原生锅巴 Schema 组件）
 
-| 页签                | 主要内容                                                                                                                                                                |
-| :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **基础与权限**      | 管理指令权限 `permission`、分隔符 `sep`、二维码转换、按钮回调、`toQQUin`、`toImg`、入群欢迎、一键群发、按钮开关与日志简化                                               |
-| **账号与连接**      | 账号子表单（`token`）、WS 中转站子表单（`bus`）、SDK 沙箱/重连/超时折叠组（`bot`）                                                                                      |
-| **Markdown 与图片** | 全局占位符、各机器人 `raw`/`legacy`/模板ID 自动补全输入（`AutoComplete`）、上传渠道、压缩阈值、图片缩放滑块（`Slider`），折叠收纳 `customMD` / `mdSuffix` / `btnSuffix` |
-| **文件发送**        | 文件上传总开关及 URL/Base64/分片策略，高级文件开关收纳于折叠面板                                                                                                        |
-| **统计与过滤**      | `dauDB` 单选按钮组、调用/用户统计开关、按机器人配置过滤文本的 `GTags` 标签列表及快捷说明按钮                                                                            |
-| **状态与维护**      | 目标 QQ 输入框（`panel.actionUin`）、连接状态只读快照（`panel.statusText`）以及重连、状态查询、DAU 摘要、重载配置等 `GButtons` 按钮                                     |
+面板组件统一采用与锅巴生态（如 DF 插件 `CodeUpdate` schema）一致的原生表单组件风格：`Switch` 开关、`Input` / `InputPassword`（带 `placeholder`）、`InputNumber`、`Select` / `RadioGroup` / `AutoComplete`、字符串列表 `GTags` 与 `Select`（`mode: 'tags'`）、多行配置 `GSubForm`（必填项带 `rules` 校验）和进阶参数折叠组 `GCollapse`，不含自定义按钮操作组。
+
+| 页签 | 主要内容与组件 |
+| :--- | :--- |
+| **基础与权限** | `permission`（`Select`）、分隔符 `sep`（`Input`），以及二维码、按钮回调、`toQQUin`、`toImg`、按钮开关、入群欢迎、一键群发等一组 `Switch` |
+| **账号与连接** | 账号子表单 `panel.tokens`（`GSubForm` + `InputPassword` + `Switch`）、WS 中转站（`GSubForm`）、SDK 连接参数（`GCollapse`），以及下方「扫码添加 QQBot」配置区 |
+| **Markdown 与图片** | 模板占位（`Input`）、各机器人模式/模板（`GSubForm` + `AutoComplete` 自由输入 `raw`/`legacy`/模板 ID）、图床渠道（`Select`）、压缩阈值与缩放（`InputNumber`），折叠收纳 `customMD` / `mdSuffix` / `btnSuffix` |
+| **文件发送** | 文件策略 `Switch` 组 + 高级文件选项（`GCollapse` 内 `Switch`） |
+| **统计与过滤** | `dauDB` 单选组（`RadioGroup`）、调用/用户统计 `Switch`，以及按机器人配置过滤文本的 `GSubForm`（关键词用 `Select` `mode: 'tags'`，支持逗号/空格分隔输入） |
+| **状态与维护** | SDK 日志级别 `bot.logLevel`（`Select`）、简化日志 `simplifiedSdkLog`（`Switch`）、断线自动重连 `bot.autoReconnect`（`Switch`）以及心跳间隔、重连间隔（`GCollapse` 内 `InputNumber`）等真实生效的维护参数 |
+
+> 需要手动重连机器人或查看连接状态时，可在聊天中使用 `#QQBot扫码登录` 后重扫覆盖凭据、或重启 Yunzai；日常参数修改后直接点锅巴自带「保存」即可持久化并自动刷新表单。
 
 ### 锅巴面板扫码添加 QQBot
 
-在 **「账号与连接」→「扫码添加 QQBot」** 中，组件与锅巴配置习惯一致（`Switch` 开关 + `Input` 展示框 + `GCollapse` 折叠参数组，内部含 `GTags` / `InputNumber` / `Switch` / `Input`），不需要手动填写 AppSecret：
+在 **「账号与连接」→「扫码添加 QQBot」** 中，扫码卡片同样采用原生 schema 组件（`Switch` 开关、`Input` 展示框、`GCollapse` 参数折叠组内的 `GTags` / `InputNumber` / `Switch` / `Input`），不需要手动填写 AppSecret：
 
 1. 如需直接把二维码发到 QQ 私聊里扫，可展开 **「扫码参数与推送设置」**，在 **「二维码私聊推送列表」（`GTags`）** 中填入好友的 `user_openid`（或 `机器人QQ:openid`）。也可按需调整超时时间（`InputNumber`）、是否自动上线（`Switch`）和 `source` 标识（`Input`）。
 2. 打开 **「扫码登录开关」（`Switch`）** 并点击锅巴右上角自带的 **「保存」**：

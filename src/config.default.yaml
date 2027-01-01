@@ -141,6 +141,14 @@ bot:
   maxRetry: 0
   # HTTP 请求超时时间（毫秒）
   timeout: 30000
+  # SDK 日志级别：可选 debug / info / warn / error（默认 info）
+  logLevel: info
+  # 断线后是否自动重连（true/false，默认 true）
+  autoReconnect: true
+  # WebSocket 心跳发送间隔（毫秒，默认 45000 = 45 秒，一般无需改）
+  heartbeatInterval: 45000
+  # 断线自动重连的间隔（毫秒，默认 1000）
+  reconnectDelay: 1000
 
 # 锅巴面板扫码登录参数（锅巴「账号与连接 → 扫码添加 QQBot」中可视化编辑）
 # 说明：开关（scan.enabled）只是面板上的运行时开关，不会写入本文件；这里只保存扫码参数
