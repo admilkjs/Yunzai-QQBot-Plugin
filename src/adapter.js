@@ -5,7 +5,7 @@ import imageSize from 'image-size'
 import { randomUUID } from 'node:crypto'
 import { encode as encodeSilk } from 'silk-wasm'
 import { config, configSave } from './config.js'
-import { importJS, importTemplate, Handler } from './utils.js'
+import { Handler } from './utils.js'
 import { uploadImageByProvider } from './media/upload.js'
 import { normalizeFileSegment } from './media/file.js'
 import * as msg from './message.js'
@@ -21,15 +21,6 @@ if (config.imageLength) {
     logger.error('[QQBot] sharp 导入失败，图片压缩已关闭：', err)
   }
 }
-
-const rawTmplPkg = await importJS('templates/index.js', null)
-const TmplPkg = rawTmplPkg
-  ? rawTmplPkg.Button || rawTmplPkg.nodeMsg
-    ? rawTmplPkg
-    : rawTmplPkg.default || rawTmplPkg
-  : false
-let markdownTemplate = await importTemplate('markdownTemplate')
-if (!markdownTemplate || typeof markdownTemplate !== 'object') markdownTemplate = false
 
 export class QQBotAdapter {
   constructor () {
@@ -51,7 +42,7 @@ export class QQBotAdapter {
   }
 
   getMessageContext () {
-    return { adapter: this, markdownTemplate, tmplPkg: TmplPkg, userIdCache: ses.userIdCache }
+    return { adapter: this }
   }
 
   async makeRecord (file) {
@@ -225,12 +216,6 @@ export class QQBotAdapter {
 
   async makeRawMarkdownMsg (data, m, source) {
     return msg.makeRawMarkdownMsg(this.getMessageContext(), data, m, false, source)
-  }
-  makeMarkdownText (data, text, button) {
-    return msg.makeMarkdownText(this.getMessageContext(), data, text, button)
-  }
-  makeMarkdownTemplate (data, tpl) {
-    return msg.makeMarkdownTemplate(this.getMessageContext(), data, tpl)
   }
   async makeMarkdownMsg (data, m, source) {
     return msg.makeMarkdownMsg(this.getMessageContext(), data, m, false, source)

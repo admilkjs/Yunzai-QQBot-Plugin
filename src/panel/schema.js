@@ -160,13 +160,11 @@ export function buildSchemas () {
     ]),
 
     group('Markdown 与图片'),
-    input('markdown.template', '全局模板 Key 占位', '与模板参数顺序一一对应的占位字母串（如 abcdefghij），只是占位顺序', {
-      placeholder: '请输入占位字母串，例如 abcdefghij',
-    }, { defaultValue: 'abcdefghij' }),
+    sw('nativeMarkdown', '默认使用原生 Markdown', '开启后群聊/私聊默认以原生 Markdown（content 文本 + 按钮键盘）发送；关闭则默认普通消息', true),
     {
       field: 'panel.markdownList',
-      label: '每个机器人的 Markdown 模式/模板',
-      bottomHelpMessage: 'robotQQ 填 token 里的机器人 QQ；选 raw 为原生 MD 文本+按钮，选 legacy 为普通消息，也可直接输入 QQ 开放平台模板 ID',
+      label: '单个机器人发送模式覆盖',
+      bottomHelpMessage: '选择 raw 强制原生 Markdown，选择 legacy 强制普通消息；未列出的机器人按上方默认原生 Markdown 开关执行',
       component: 'GSubForm',
       componentProps: {
         multiple: true,
@@ -174,14 +172,15 @@ export function buildSchemas () {
           input('botId', '机器人QQ', '与 token 配置中的机器人 QQ 一致', { placeholder: '请输入机器人QQ' }, { rules: requiredRule }),
           {
             field: 'mode',
-            label: '模式或模板ID',
-            bottomHelpMessage: '支持 raw / legacy 或任意自定义 Markdown 模板 ID',
-            component: 'AutoComplete',
+            label: '发送模式',
+            bottomHelpMessage: 'raw = 原生 Markdown；legacy = 普通消息',
+            component: 'Select',
+            defaultValue: 'raw',
             componentProps: {
-              placeholder: '请选择 raw / legacy 或输入模板ID',
+              placeholder: '请选择发送模式',
               allowClear: true,
               options: [
-                { label: 'raw（原生 MD 文本+按钮）', value: 'raw' },
+                { label: 'raw（原生 Markdown）', value: 'raw' },
                 { label: 'legacy（普通消息）', value: 'legacy' },
               ],
             },
@@ -210,56 +209,7 @@ export function buildSchemas () {
       },
     },
     num('imageLength', '图片压缩阈值（MB）', '超过该大小自动用 sharp 压缩为 JPEG，支持 0.5 等小数；填 0 关闭压缩', { min: 0, step: 0.5, precision: 2, placeholder: '默认 3（MB），0 关闭压缩' }, { defaultValue: 3 }),
-    num('markdownImgScale', 'Markdown 图片尺寸缩放', '只改变图片声明宽高比例（1 为原尺寸，0.5 缩小一半，2 放大一倍）', { min: 0.2, max: 3, step: 0.05, precision: 2, placeholder: '默认 1.0' }, { defaultValue: 1.0 }),
-
-    collapse('自定义模板与 MD 扩展', [
-      {
-        field: 'panel.customMDList',
-        label: '自定义模板映射（customMD）',
-        bottomHelpMessage: '优先于全局模板占位；插件设置 e.toQQBotMD = true 时可在未开全局 MD 下强制按此模板发送',
-        component: 'GSubForm',
-        componentProps: {
-          multiple: true,
-          schemas: [
-            input('botId', '机器人QQ', '', { placeholder: '请输入机器人QQ' }, { rules: requiredRule }),
-            input('templateId', '自定义模板ID', 'QQ 开放平台的 custom_template_id', { placeholder: '请输入自定义模板ID' }, { rules: requiredRule }),
-            input('keysText', '参数 key 顺序', '英文逗号分隔，如 key1,key2（与模板参数顺序一致）', { placeholder: '例如 key1,key2' }),
-          ],
-        },
-      },
-      {
-        field: 'panel.mdSuffixList',
-        label: 'MD 自动补参后缀（mdSuffix）',
-        bottomHelpMessage: '全局 MD 时自动追加参数 key；表达式写在 {{ }} 内，上下文变量为 e（当前事件对象）。已含该 key 时不会重复添加',
-        component: 'GSubForm',
-        componentProps: {
-          multiple: true,
-          schemas: [
-            input('botId', '机器人QQ', '', { placeholder: '请输入机器人QQ' }, { rules: requiredRule }),
-            input('key', '参数 key', '对应模板参数 key', { placeholder: '例如 key1' }, { rules: requiredRule }),
-            input('template', '值 / 表达式', '支持纯文本或 {{ e.msg }} 表达式', { placeholder: '例如 {{ e.msg }}' }),
-          ],
-        },
-      },
-      {
-        field: 'panel.btnSuffixList',
-        label: '底部固定按钮（btnSuffix）',
-        bottomHelpMessage: '按钮少于 5 个时插入指定行；回调 / 跳转链接 / 输入文字三选一，相同机器人QQ的插入位置请保持一致',
-        component: 'GSubForm',
-        componentProps: {
-          multiple: true,
-          schemas: [
-            input('botId', '机器人QQ', '', { placeholder: '请输入机器人QQ' }, { rules: requiredRule }),
-            num('position', '插入位置', '第几行按钮（1~5）', { min: 1, max: 5, precision: 1, placeholder: '默认 1' }, { defaultValue: 1 }),
-            input('text', '按钮文字', '', { placeholder: '请输入按钮显示文字' }, { rules: requiredRule }),
-            input('callback', '点击回调指令', '点击后触发的指令内容', { placeholder: '例如 #签到（与链接/输入三选一）' }),
-            input('link', '跳转链接', '', { placeholder: '例如 https://example.com' }),
-            input('input', '填入输入框文字', '', { placeholder: '点击后填入输入框的文字' }),
-            num('chance', '显示概率（%）', '100 为必显示，0~99 为随机概率显示', { min: 0, max: 100, precision: 0, placeholder: '默认 100' }, { defaultValue: 100 }),
-          ],
-        },
-      },
-    ]),
+    num('markdownImgScale', 'Markdown 图片尺寸缩放', '只改变原生 Markdown 图片声明宽高比例（1 为原尺寸，0.5 缩小一半，2 放大一倍）', { min: 0.2, max: 3, step: 0.05, precision: 2, placeholder: '默认 1.0' }, { defaultValue: 1.0 }),
 
     group('文件发送'),
     sw('file.enable', '启用文件消息（file.enable）', '总开关；关闭后消息中的 segment.file 被忽略', true),

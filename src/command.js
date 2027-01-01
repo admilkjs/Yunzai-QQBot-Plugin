@@ -58,13 +58,15 @@ export async function saveToken (plugin, adapter) {
 }
 
 export async function saveMarkdown (plugin, adapter) {
-  let parts = plugin.e.msg.replace(/^#q+botm(ark)?d(own)?/i, '').trim().split(':')
+  const parts = plugin.e.msg.replace(/^#q+botm(ark)?d(own)?/i, '').trim().split(':')
   const botId = parts.shift()
-  const mode = parts.join(':')
-  if (!/^(raw|legacy)$/.test(mode) && !mode) return plugin.reply('请填写模板 ID、raw 或 legacy', true)
+  const mode = parts.join(':').trim().toLowerCase()
+  if (!['raw', 'legacy'].includes(mode)) {
+    return plugin.reply('已统一改为原生 Markdown，不再支持模板 ID。请使用：#QQBotMD' + botId + ':raw（原生 Markdown）或 :legacy（普通消息）', true)
+  }
   config.markdown[botId] = mode
   await adapter.saveConfig()
-  plugin.reply(`Bot ${botId} Markdown 已设置为 ${mode}（模板ID / raw 原生MD / legacy 普通消息）`, true)
+  plugin.reply(`Bot ${botId} 已设置为 ${mode === 'raw' ? '原生 Markdown' : '普通消息（legacy）'}`, true)
 }
 
 export async function saveImageLength (plugin, adapter) {

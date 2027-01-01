@@ -52,37 +52,18 @@ callStats: false
 # 是否统计用户新增/留存等数据（`#QQBot用户统计` 查看，默认关闭）
 userStats: false
 
-# Markdown 配置（注意：本节点同时存放全局占位符和按机器人覆盖的设置）
-#   template: 模板 key 占位顺序字符串，对应 QQ 开放平台模板中的参数 key（每个字符对应一个参数）
-#   <机器人QQ>: 该机器人的 Markdown 模式或模板 ID：
-#               填模板 ID → 使用该自定义模板发送 MD；填 raw → 原生 MD 文本+按钮；填 legacy → 普通消息
-markdown:
-  template: abcdefghij
+# 默认是否使用原生 Markdown 发送（推荐 true）
+# 原生 Markdown 直接发送 markdown.content 文本 + 按钮键盘 + 图片链接，不再使用模板（custom_template_id/params）
+# 设为 false 则默认使用普通消息发送（也可对单个机器人用 #QQBotMD机器人QQ:legacy 切回普通消息）
+nativeMarkdown: true
 
-# 未开启全局 Markdown（上面 markdown 里没有对应机器人配置）时，是否仍发送按钮消息
+# 按机器人覆盖默认发送方式（一般用锅巴面板或 #QQBotMD 指令设置）：
+#   BotQQ: raw     -> 强制原生 Markdown
+#   BotQQ: legacy  -> 强制普通消息
+markdown: {}
+
+# 未开启原生 Markdown（或普通消息模式）时，是否仍单独发送按钮键盘
 sendButton: true
-
-# 按机器人自定义模板参数映射，优先级高于 markdown.template：
-#   BotQQ:
-#     custom_template_id: 你的QQ开放平台模板ID
-#     keys: [key1, key2]   # 与模板参数对应的 key 顺序
-# 可在锅巴面板「Markdown 与图片」中用子表单可视化添加
-customMD: {}
-
-# Markdown 模板后缀自动补参（全局 MD 模式下自动追加到 params，若该 key 已有非空值则跳过）：
-#   BotQQ:
-#     - key: key1
-#       values: ["{{ e.msg.replace(/^#/g, '\\/') }}"]   # {{ }} 内支持以 e（当前事件）为上下文的 JS 表达式
-mdSuffix: {}
-
-# Markdown 底部固定按钮（按钮总数少于 5 且模板非空时插入到指定行）：
-#   BotQQ:
-#     position: 1        # 插入位置（第几行按钮，1~5）
-#     values:            # 按钮数组（字段同 segment.button / 本插件按钮对象）
-#       - text: 按钮文字
-#         callback: '#指令'   # 或用 link: 'https://...' / input: '输入文字'
-#         show: { type: random, data: 50 }   # 可选：50% 概率显示（data 为 0~100 百分比）
-btnSuffix: {}
 
 # 前台日志过滤（完整消息精确匹配，非关键词匹配！）：
 # 用于屏蔽某些刷屏插件的日志（如修仙、宝可梦）。只会过滤本 QQBot 适配器的收发日志，谨慎开启。

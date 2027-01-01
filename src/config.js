@@ -5,7 +5,7 @@ import { pluginPath } from './utils.js'
 
 export const configPath = join(process.cwd(), 'config', 'QQBot.yaml')
 const defaultYamlPath = join(pluginPath, 'src', 'config.default.yaml')
-const REPLACE_MAPS = new Set(['markdown', 'customMD', 'mdSuffix', 'btnSuffix', 'filterLog', 'bus'])
+const REPLACE_MAPS = new Set(['markdown', 'filterLog', 'bus'])
 
 export const config = {}
 let yamlDoc = null
@@ -34,10 +34,7 @@ function syncConfigFromDoc (doc) {
   for (const k of Object.keys(config)) delete config[k]
   Object.assign(config, doc.toJSON())
   if (!Number.isFinite(config.bot?.maxRetry) || config.bot.maxRetry <= 0) config.bot.maxRetry = Infinity
-  config.markdown ||= { template: 'abcdefghij' }
-  config.customMD ||= {}
-  config.mdSuffix ||= {}
-  config.btnSuffix ||= {}
+  config.markdown ||= {}
   config.filterLog ||= {}
   config.bus ||= {}
   config.file ||= {}
@@ -52,7 +49,16 @@ export function loadConfig () {
     raw = fs.readFileSync(configPath, 'utf8')
     const userData = YAML.parse(raw)
     if (isPlainObj(userData)) {
-      for (const [p, v] of walkLeaves(userData)) doc.setIn(p, v)
+      const REMOVED_TOP = new Set(['customMD', 'mdSuffix', 'btnSuffix'])
+      for (const [p, v] of walkLeaves(userData)) {
+        if (REMOVED_TOP.has(p[0])) continue
+        if (p[0] === 'markdown' && isPlainObj(v)) {
+          const cleanMd = Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'template'))
+          doc.setIn(p, cleanMd)
+          continue
+        }
+        doc.setIn(p, v)
+      }
     }
   }
   normalizeRetry(doc)
@@ -67,7 +73,7 @@ export function loadConfig () {
 export async function configSave () {
   if (!yamlDoc) loadConfig()
   for (const [p, v] of walkLeaves(config)) yamlDoc.setIn(p, v)
-  for (const k of REPLACE_MAPS) yamlDoc.setIn([k], config[k] || (k === 'markdown' ? { template: 'abcdefghij' } : {}))
+  for (const k of REPLACE_MAPS) yamlDoc.setIn([k], config[k] || (k === 'markdown' ? {} : {}))
   normalizeRetry(yamlDoc)
   const text = yamlDoc.toString()
   yamlDoc = YAML.parseDocument(text)

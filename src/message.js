@@ -1,64 +1,9 @@
-import _ from 'lodash'
 import { config } from './config.js'
-import { Runtime, Handler, splitMarkDownTemplate, getMustacheTemplating } from './utils.js'
+import { Runtime, Handler } from './utils.js'
 import { sendFiles } from './media/file.js'
 
-const HOOKS = { raw: 'QQBot.makeRawMarkdownMsg', md: 'QQBot.makeMarkdownMsg', legacy: 'QQBot.makeMsg' }
+const HOOKS = { raw: 'QQBot.makeRawMarkdownMsg', legacy: 'QQBot.makeMsg' }
 const norm = (item) => (item && typeof item === 'object' ? { ...item } : { type: 'text', text: item })
-
-export function makeMarkdownText (ctx, data, text, button) {
-  const match = text.match(ctx.adapter.toQRCodeRegExp)
-  if (match) {
-    for (const url of match) {
-      button.push(...ctx.adapter.makeButtons(data, [[{ text: url, link: url }]]))
-      text = text.replace(url, '[链接(请点击按钮查看)]')
-    }
-  }
-  return text.replace(/\n/g, '\r').replace(/@/g, '@\u200B')
-}
-
-export function makeMarkdownTemplate (ctx, data, template) {
-  const { markdownTemplate: tpl } = ctx
-  const custom = config.customMD?.[data.self_id]
-  const keys = tpl ? null : custom?.keys || config.markdown.template.split('')
-  const baseParams = tpl ? tpl.params : []
-  const customId = tpl ? tpl.custom_template_id : custom?.custom_template_id || config.markdown[data.self_id]
-  const maxLen = Math.max(1, tpl ? tpl.params.length : keys.length)
-  const result = []
-  let params = _.cloneDeep(baseParams)
-  let index = 0
-
-  const flush = () => {
-    result.push({ type: 'markdown', custom_template_id: customId, params: _.cloneDeep(params) })
-    params = tpl ? _.cloneDeep(baseParams) : []
-    index = 0
-  }
-
-  for (const part of template) {
-    for (const item of part ? splitMarkDownTemplate(part) : []) {
-      if (index === maxLen) flush()
-      if (tpl) params[index].values = [item]
-      else params.push({ key: keys[index], values: [item] })
-      index++
-    }
-  }
-
-  const suffix = config.mdSuffix?.[data.self_id]
-  if (suffix) {
-    const usedKeys = new Set(params.filter((p) => p.values?.[0] !== '\u200B').map((p) => p.key))
-    if (!suffix.some((s) => usedKeys.has(s.key))) {
-      if (data.group_id) data.group = data.bot.pickGroup(data.group_id)
-      if (data.user_id) data.friend = data.bot.pickFriend(data.user_id)
-      if (data.user_id && data.group_id) data.member = data.bot.pickMember(data.group_id, data.user_id)
-      for (const item of suffix) {
-        params.push({ key: item.key, values: [getMustacheTemplating(item.values[0], { e: data })] })
-      }
-    }
-  }
-
-  if (params.length) result.push({ type: 'markdown', custom_template_id: customId, params })
-  return result
-}
 
 function unshiftEach (messages, item) {
   for (const idx in messages) {
@@ -87,38 +32,6 @@ function applyReply (messages, reply, mode, source, data) {
   if (!reply) return
   if (reply.id?.startsWith?.('event_')) unshiftEach(messages, { type: 'reply', event_id: reply.id.slice(6) })
   else source.id = reply.id
-}
-
-async function nodeToImg (ctx, data, i, button) {
-  const collect = (list) =>
-    (list || []).flatMap((item) => {
-      const m = Array.isArray(item) ? item : item.message
-      return Array.isArray(m) ? collect(m) : m?.type === 'button' ? [m] : m?.type === 'node' ? collect(m.data) : []
-    })
-  const btns = collect(i.data).filter(
-    (b, idx, arr) =>
-      arr.findIndex(
-        (o) => o.text === b.text && o.callback === b.callback && o.input === b.input && o.link === b.link,
-      ) === idx,
-  )
-  const e = {
-    reply: (m) => {
-      i.data = m
-    },
-    user_id: data.bot.uin,
-    nickname: data.bot.nickname,
-  }
-  e.runtime = new Runtime(e)
-  i.data.cfg = { retType: 'msgId', returnID: true }
-  const { wsids } = await Handler.call('ws.tool.toImg', e, i.data)
-  const list =
-    !btns.length && data.wsids?.fnc
-      ? _.chunk(
-        _.tail(wsids.map((id, k) => ({ text: `${data.wsids.text}${k}`, callback: `#ws查看${id}` }))),
-        data.wsids.col,
-      )
-      : btns
-  for (const item of list) button.push(...ctx.adapter.makeButtons(data, item.data || [item]))
 }
 
 async function buildRaw (ctx, data, msg) {
@@ -184,109 +97,6 @@ async function buildRaw (ctx, data, msg) {
     if (!button.length) break
   }
   while (button.length) messages.push([{ type: 'markdown', content: ' ' }, ...button.splice(0, 5)])
-  return { messages, reply }
-}
-
-async function buildMd (ctx, data, msg) {
-  const { adapter, markdownTemplate, tmplPkg, userIdCache } = ctx
-  const messages = []
-  const button = []
-  const template = []
-  let content = ''
-  let reply
-  const length =
-    markdownTemplate?.params?.length ||
-    config.customMD?.[data.self_id]?.keys?.length ||
-    config.markdown.template.length
-
-  for (let i of Array.isArray(msg) ? msg : [msg]) {
-    i = norm(i)
-    switch (i.type) {
-      case 'record':
-        i.type = 'audio'
-        i.file = await adapter.makeRecord(i.file)
-      case 'video':
-      case 'face':
-      case 'ark':
-      case 'embed':
-        messages.push([i])
-        break
-      case 'file':
-        adapter.collectFileMessage(data, i)
-        break
-      case 'at':
-        if (i.qq === 'all') content += '@everyone'
-        else {
-          if (config.toQQUin && userIdCache[i.qq]) i.qq = userIdCache[i.qq]
-          content += `<@${i.qq?.replace?.(`${data.self_id}${adapter.sep}`, '')}>`
-        }
-        break
-      case 'text':
-        content += makeMarkdownText(ctx, data, i.text, button)
-        break
-      case 'node':
-        if (Handler.has('ws.tool.toImg') && config.toImg) {
-          await nodeToImg(ctx, data, i, button)
-          break
-        }
-        if (tmplPkg?.nodeMsg)
-          messages.push(...(await buildMessages(ctx, data, tmplPkg.nodeMsg(i.data), 'md', undefined, true)))
-        else
-          for (const { message } of i.data)
-            messages.push(...(await buildMessages(ctx, data, message, 'md', undefined, true)))
-        continue
-      case 'image': {
-        const { des, url } = await adapter.makeMarkdownImage(data, i.file, i.summary)
-        if (template.length && !(template.length % (length - 1))) {
-          if (content) template.push(content)
-          template.push(des)
-        } else template.push(content + des)
-        content = url
-        break
-      }
-      case 'markdown':
-        if (typeof i.data === 'object') messages.push([{ type: 'markdown', ...i.data }])
-        else content += i.data
-        break
-      case 'button':
-        button.push(...adapter.makeButtons(data, i.data))
-        break
-      case 'reply':
-        reply = i
-        break
-      case 'raw':
-        if (Array.isArray(i.data)) messages.push(i.data)
-        else if (i.data && ['keyboard', 'button'].includes(i.data.type)) button.push(i.data)
-        else messages.push([i.data])
-        break
-      case 'custom':
-        template.push(...i.data)
-        break
-      default:
-        content += makeMarkdownText(ctx, data, JSON.stringify(i), button)
-    }
-  }
-
-  if (content) template.push(content)
-  if (template.length > length) {
-    for (const chunk of _.chunk(template, length)) messages.push(...makeMarkdownTemplate(ctx, data, chunk))
-  } else if (template.length) {
-    const tmp = makeMarkdownTemplate(ctx, data, template)
-    if (tmp.length > 1) messages.push(...tmp.map((i) => [i]))
-    else messages.push(tmp)
-  }
-
-  if (template.length && button.length < 5 && config.btnSuffix?.[data.self_id]) {
-    const { position, values } = config.btnSuffix[data.self_id]
-    const pos = Math.max(0, Math.min(+position - 1, button.length))
-    const items = values.filter((b) => b.show?.type !== 'random' || b.show.data <= _.random(1, 100))
-    button.splice(pos, 0, ...adapter.makeButtons(data, [items]))
-  }
-  for (const item of messages) {
-    if (Array.isArray(item) && item[0]?.type === 'markdown') item.push(...button.splice(0, 5))
-    if (!button.length) break
-  }
-  while (button.length) messages.push([...makeMarkdownTemplate(ctx, data, [' ']), ...button.splice(0, 5)])
   return { messages, reply }
 }
 
@@ -415,20 +225,14 @@ export async function buildMessages (ctx, data, msg, mode, source, skipHandle = 
     if (res !== false && res !== undefined && res !== null) return res
   }
 
-  const built =
-    mode === 'raw'
-      ? await buildRaw(ctx, data, msg)
-      : mode === 'md'
-        ? await buildMd(ctx, data, msg)
-        : await buildLegacy(ctx, data, msg, mode === 'guild')
+  const built = mode === 'raw' ? await buildRaw(ctx, data, msg) : await buildLegacy(ctx, data, msg, mode === 'guild')
   applyReply(built.messages, built.reply, mode, source, data)
   return built.messages
 }
 
 export const makeRawMarkdownMsg = (ctx, data, msg, skipHandle = false, source) =>
   buildMessages(ctx, data, msg, 'raw', source, skipHandle)
-export const makeMarkdownMsg = (ctx, data, msg, skipHandle = false, source) =>
-  buildMessages(ctx, data, msg, 'md', source, skipHandle)
+export const makeMarkdownMsg = makeRawMarkdownMsg
 export const makeMsg = (ctx, data, msg, skipHandle = false, source) =>
   buildMessages(ctx, data, msg, 'legacy', source, skipHandle)
 export const makeGuildMsg = (ctx, data, msg) => buildMessages(ctx, data, msg, 'guild')
@@ -461,36 +265,16 @@ function makeDeliver (data, rets, logLabel = '发送消息') {
 }
 
 export async function sendMsg (ctx, data, send, msg) {
-  const { tmplPkg } = ctx
   const rets = { message_id: [], data: [], error: [] }
   const source = {}
   const deliver = makeDeliver(data, rets)
 
-  if (tmplPkg?.Button && !data.toQQBotMD) {
-    const fncName = /\[.*?\((\S+)\)\]/.exec(data.logFnc || '')?.[1]
-    const Btn = fncName && tmplPkg.Button[fncName]
-    if (msg?.type === 'node') data.wsids = { toImg: config.toImg }
-    const res = Btn ? Btn(data, msg) : undefined
-    if (res?.nodeMsg) {
-      data.toQQBotMD = true
-      data.wsids = { text: res.nodeMsg, fnc: fncName, col: res.col }
-    } else if (res) {
-      data.toQQBotMD = true
-      const btn = segment.button(...res)
-      msg = _.castArray(msg)
-      const idx = msg.findIndex((b) => b.type === 'button')
-      if (idx === -1) msg.push(btn)
-      else msg[idx] = btn
-    }
-  }
-
-  const mdMode = config.markdown[data.self_id]
-  const useMd =
-    mdMode !== 'legacy' &&
-    (mdMode || (data.toQQBotMD === true && config.customMD?.[data.self_id])) &&
-    data.toQQBotMD !== false
+  // 统一原生 Markdown：默认原生 MD，可通过 nativeMarkdown: false / 按机器人 legacy / toQQBotMD=false 切回普通消息
+  const botMd = config.markdown?.[data.self_id]
+  const useMd = data.toQQBotMD !== false &&
+    (data.toQQBotMD === true || (botMd ? botMd === 'raw' : config.nativeMarkdown !== false))
   let msgs = useMd
-    ? await buildMessages(ctx, data, msg, mdMode === 'raw' ? 'raw' : 'md', source)
+    ? await makeRawMarkdownMsg(ctx, data, msg, false, source)
     : await makeMsg(ctx, data, msg, false, source)
 
   if ((await deliver(msgs, send, source)) === false) {

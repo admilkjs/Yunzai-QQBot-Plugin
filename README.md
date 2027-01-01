@@ -38,7 +38,7 @@
 | :------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **多场景收发**      | 群聊、C2C 好友私聊、频道子频道、频道私聊（DMS）；支持文本、图片、语音（silk/ffmpeg 转码）、视频、表情、按钮、文件                                            |
 | **引用与回复修复**  | 普通回复通过 `msg_id`（`source.id`）发送，`event_` 回调回复通过 `event_id` 发送；自动限制 **300 秒被动回复窗口**，避免「消息 ID 过期」报错                   |
-| **Markdown 多模式** | 支持模板 MD（模板 ID 或自定义 `customMD`）、原生 MD（`raw`）、普通消息（`legacy`）；支持 `e.toQQBotMD` 按消息覆盖、`mdSuffix` 自动补参、`btnSuffix` 底部按钮 |
+| **Markdown 多模式** | 默认统一使用**原生 Markdown**（`markdown.content` 直接文本 + 按钮键盘 + 图片链接），无需模板；支持按机器人切换 `legacy` 普通消息，发送失败自动降级普通消息 |
 | **图片链路**        | 支持 Bot 自带图床与 ChatGLM / Ukaka / 星野第三方图床；内置 `sharp` 超限图片自动压缩（阈值可调，支持 `0.5`MB 等小数）与尺寸缩放 `markdownImgScale`            |
 | **文件链路**        | 支持 URL 直传、Base64 上传、分片上传与自动降级；支持强制分片参数、自动推断文件名、合并撤回 ID                                                                |
 | **统计与过滤**      | DAU / 日活趋势截图（`#QQBotDAU`、`#QQBotDAUpro`）、插件调用统计、用户留存统计（LevelDB）、前台日志精确过滤                                                   |
@@ -75,7 +75,7 @@ npm install
 2. 进入 **开发设置** → 记下 `AppID`、`Token`、`AppSecret`，以及 **机器人QQ号**。
 3. 按需确认机器人能力权限：
    - 群聊/C2C 场景需在 **功能配置 / 沙箱配置** 添加测试群或白名单用户（未过审机器人）。
-   - 使用模板 Markdown 需先在 **Markdown 模板** 页面创建模板获取模板 ID；原生 MD 按钮模式需对应接口权限。
+   - 原生 Markdown（`markdown.content`）需在 QQ 开放平台确认机器人具备对应的消息发送能力（原生 MD 权限/公域或沙箱权限）。
 
 ### 4. 添加机器人账号（三选一）
 
@@ -122,7 +122,7 @@ npm install
 | :--- | :--- |
 | **基础与权限** | `permission`（`Select`）、分隔符 `sep`（`Input`），以及二维码、按钮回调、`toQQUin`、`toImg`、按钮开关、入群欢迎、一键群发等一组 `Switch` |
 | **账号与连接** | 账号子表单 `panel.tokens`（`GSubForm` + `InputPassword` + `Switch`）、WS 中转站（`GSubForm`）、SDK 连接参数（`GCollapse`），以及下方「扫码添加 QQBot」配置区 |
-| **Markdown 与图片** | 模板占位（`Input`）、各机器人模式/模板（`GSubForm` + `AutoComplete` 自由输入 `raw`/`legacy`/模板 ID）、图床渠道（`Select`）、压缩阈值与缩放（`InputNumber`），折叠收纳 `customMD` / `mdSuffix` / `btnSuffix` |
+| **Markdown 与图片** | 默认原生 Markdown 开关（`Switch`）、单机器人 `raw`/`legacy` 模式覆盖（`GSubForm` + `Select`）、图床渠道（`Select`）、压缩阈值与图片尺寸缩放（`InputNumber`） |
 | **文件发送** | 文件策略 `Switch` 组 + 高级文件选项（`GCollapse` 内 `Switch`） |
 | **统计与过滤** | `dauDB` 单选组（`RadioGroup`）、调用/用户统计 `Switch`，以及按机器人配置过滤文本的 `GSubForm`（关键词用 `Select` `mode: 'tags'`，支持逗号/空格分隔输入） |
 | **状态与维护** | SDK 日志级别 `bot.logLevel`（`Select`）、简化日志 `simplifiedSdkLog`（`Switch`）、断线自动重连 `bot.autoReconnect`（`Switch`）以及心跳间隔、重连间隔（`GCollapse` 内 `InputNumber`）等真实生效的维护参数 |
@@ -143,7 +143,7 @@ npm install
 - **不丢注释**：面板保存通过 YAML AST 按路径写入 `config/QQBot.yaml`，保留默认模板和所有已有的中文注释，也不会覆盖面板未涉及的其他自定义键。
 - **不会写脏配置**：`panel.*` 前缀的表单辅助字段（如重连目标输入框、状态快照框）仅作界面交互，保存时会被自动过滤，不会写进 YAML。
 - **实时生效 vs 重启/重连生效**：
-  - **立即生效**：权限、各类开关、`markdown` / `customMD` / `mdSuffix` / `btnSuffix`、图床渠道、`imageLength`、图片缩放、文件策略、日志过滤等。
+  - **立即生效**：权限、各类开关、`nativeMarkdown` / `markdown` 模式覆盖、图床渠道、`imageLength`、图片缩放、文件策略、日志过滤等。
   - **需重启或重连后生效**：`token` 账号列表变更、`bot.sandbox` / `bot.maxRetry` / `bot.timeout`、新增 `bus` 中转、`dauDB` 存储引擎切换、`imageLength` 由非 0 改为 0 关闭 sharp 加载等。
 
 ---
@@ -160,7 +160,7 @@ npm install
 | `#QQBot扫码登录` | `#QQBot扫码登录` | 生成官方绑定二维码，手机 QQ 扫码后自动获取凭据、保存并连接上线（二维码自动刷新，5 分钟超时） |
 | `#QQBot取消扫码` | `#QQBot取消扫码` | 取消当前正在进行的扫码登录任务 |
 | `#QQBot设置` + 开关名 + 开启/关闭 | `#QQBot设置按钮回调开启`                                          | 切换开关：`二维码`、`按钮回调`、`转换`、`转图片`、`调用统计`、`用户统计`               |
-| `#QQBotMD` + 机器人QQ + `:` + 值  | `#QQBotMD114:raw`<br>`#QQBotMD114:legacy`<br>`#QQBotMD114:123456` | 设置某机器人模式：`raw` 原生 MD、`legacy` 普通消息、或模板 ID                          |
+| `#QQBotMD` + 机器人QQ + `:` + `raw/legacy` | `#QQBotMD114:raw`<br>`#QQBotMD114:legacy` | 覆盖单个机器人的发送方式：`raw` 原生 Markdown、`legacy` 普通消息（不再支持模板 ID） |
 | `#QQBot图片限制` + 数字           | `#QQBot图片限制0.5`                                               | 设置图片压缩大小上限（MB），需 `sharp` 可用                                            |
 | `#QQBotDAU` / `#QQBotDAUpro`      | `#QQBotDAU114`<br>`#QQBotDAUpro114`                               | 查看文本版今日/昨日/近 N 日均值统计 / 截图版日活与调用占比图（可带 QQ 号查指定机器人） |
 | `#QQBot调用统计`                  | `#QQBot调用统计`                                                  | 查看调用次数 Top10（需开启 `callStats`）                                               |
@@ -208,15 +208,10 @@ toImg: true
 callStats: false
 userStats: false
 
-markdown:
-  template: abcdefghij
-  # 例如按机器人覆盖：
-  # "114514": raw
-
+nativeMarkdown: true
+# 按机器人覆盖：值只能是 raw（原生 Markdown）或 legacy（普通消息）
+markdown: {}
 sendButton: true
-customMD: {}
-mdSuffix: {}
-btnSuffix: {}
 filterLog: {}
 simplifiedSdkLog: false
 markdownImgScale: 1
@@ -253,55 +248,25 @@ token:
 
 ## 🧩 进阶与开发对接
 
-### 1. Markdown 发送模式与局部控制
+### 1. 原生 Markdown 发送与局部控制
 
-`markdown` 节点同时存放全局占位符 `template` 和各机器人的模式/模板 ID：
+本插件已移除模板 Markdown（`custom_template_id` / `params` / 模板占位符），统一使用**原生 Markdown** 发送：
 
-- `markdown[botId]` 填 **模板 ID** → 走 `makeMarkdownTemplate` 模板消息。
-- 填 **`raw`** → 原生 Markdown 文本 + 按钮键盘（适合发送富文本链接、图片混排）。
-- 填 **`legacy`** → 强制普通消息（不走 MD）。发送普通消息后若 SDK 报错，也会自动降级为普通消息重试一次。
-- **代码内局部控制**：给消息事件设置 `e.toQQBotMD = true` 可在未配置全局 MD 时借用 `customMD[botId]` 或配置发送 MD；在全局 MD 模式下设置 `e.toQQBotMD = false` 可让某条回复强制走普通消息。
+- 消息文本直接写入 `markdown.content`，按钮放在 `keyboard` 键盘里一起发出；图片使用 `![说明 #宽px #高px](URL)` 原生 Markdown 图片语法。
+- **默认开启原生 MD**：默认 `nativeMarkdown: true` 时群聊/私聊都走原生 Markdown；发送失败会自动降级为普通消息重试一次。
+- **切回普通消息**：设 `nativeMarkdown: false` 全局默认普通消息，或对某个机器人发送 `#QQBotMD机器人QQ:legacy` 强制普通消息；`#QQBotMD机器人QQ:raw` 恢复该机器人的原生 Markdown。
+- **代码内局部控制**：给消息事件设置 `e.toQQBotMD = true` 可强制该条消息走原生 Markdown；设置 `e.toQQBotMD = false` 可让某条回复强制走普通消息。
 
-<details>
-<summary><b>customMD / mdSuffix / btnSuffix 配置片段</b></summary>
+### 2. 自定义消息模板文件（`src/template/`）
 
-```yaml
-customMD:
-  "114514":              # key 为机器人QQ
-    custom_template_id: 你的模板ID
-    keys: [key1, key2]   # 与模板参数 key 顺序对应
+这里的「模板文件」指入群欢迎语和一键群发文案模板（与 Markdown 模板无关）。系统只读取**不带 `_default` 后缀**的同名文件，请勿直接修改 `_default.js`：
 
-mdSuffix:
-  "114514":
-    - key: key1
-      values:
-        - "{{ e.msg.replace(/^#/g, '\\/') }}"   # {{}} 内可用 JS 表达式，上下文变量为 e
+| 功能         | 复制源文件                                   | 重命名为                           | 导出约定                                                |
+| :----------- | :------------------------------------------- | :--------------------------------- | :------------------------------------------------------ |
+| 入群欢迎消息 | `src/template/groupIncreaseMsg_default.js`   | `src/template/groupIncreaseMsg.js` | 消息数组，或 `async (group_id, user_id, self_id) => msg[]` |
+| 一键群发内容 | `src/template/oneKeySendGroupMsg_default.js` | `src/template/oneKeySendGroupMsg.js` | 消息数组，或 `async (group_id) => msg[]`                  |
 
-btnSuffix:
-  "114514":
-    position: 1          # 插入到第几行按钮
-    values:
-      - text: 测试按钮
-        callback: test   # 也可写 link 或 input
-        show:
-          type: random
-          data: 50       # 50% 概率显示
-```
-
-</details>
-
-### 2. 自定义模板文件（`src/template/`）
-
-系统只读取**不带 `_default` 后缀**的同名文件，请勿直接修改 `_default.js`：
-
-| 功能                             | 复制源文件                                   | 重命名为                             | 导出约定                                                                              |
-| :------------------------------- | :------------------------------------------- | :----------------------------------- | :------------------------------------------------------------------------------------ |
-| 入群欢迎消息                     | `src/template/groupIncreaseMsg_default.js`   | `src/template/groupIncreaseMsg.js`   | 消息数组，或 `async (group_id, user_id, self_id) => msg[]`                            |
-| 一键群发内容                     | `src/template/oneKeySendGroupMsg_default.js` | `src/template/oneKeySendGroupMsg.js` | 消息数组，或 `async (group_id) => msg[]`                                              |
-| 全局自定义 MD 模板（可选旧方式） | 自行新建                                     | `src/template/markdownTemplate.js`   | `export default { custom_template_id: '...', params: [{ key, values: ['\u200B'] }] }` |
-
-> 兼容性：若目录中已存在旧版 `Model/template/*.js` 自定义文件，插件也会自动回退读取，老配置无需迁移。
-> 自定义 MD 更推荐使用 YAML 中的 `customMD`（或在锅巴面板里配置），便于多机器人管理。
+> 兼容性：若目录中已存在旧版 `Model/template/groupIncreaseMsg.js` 等自定义文件，插件也会自动回退读取，老配置无需迁移。
 
 ### 3. Handler 扩展钩子
 
@@ -312,8 +277,9 @@ btnSuffix:
 | `QQBot.group.sendMsg`      | 发送群消息前             | 返回非 `false` 时接管发送并直接返回该结果；返回 `false` 走默认发送                          |
 | `QQBot.makeMarkdownImage`  | 生成 Markdown 图片链接前 | 返回对象合并进 `image`（含 `url`/`width`/`height`），返回字符串则覆盖 `image.url`           |
 | `QQBot.makeRawMarkdownMsg` | 构造原生 MD 消息段时     | 返回非空且非 `false` 时接管消息数组结果；`payload.make(nextMsg)` 可递归构造不走钩子的子消息 |
-| `QQBot.makeMarkdownMsg`    | 构造模板 MD 消息段时     | 同上                                                                                        |
 | `QQBot.makeMsg`            | 构造普通消息段时         | 同上                                                                                        |
+
+> 兼容说明：`adapter.makeMarkdownMsg()` 方法保留为别名，内部直接调用原生 `makeRawMarkdownMsg`（触发 `QQBot.makeRawMarkdownMsg` 钩子）。
 
 内置监听的外部 Handler：
 
