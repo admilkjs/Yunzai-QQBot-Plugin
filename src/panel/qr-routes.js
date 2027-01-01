@@ -49,59 +49,62 @@ function readBody (req) {
 
 export function ensureQrRoutes () {
   const app = globalThis.Guoba?.app
-  if (!app || typeof app.get !== 'function') return false
-  if (app.__qqBotScanMounted) return true
+  if (!app || typeof app.use !== 'function') return false
+  if (app.__qqBotScanDispatcher) return true
 
-  if (typeof app.use === 'function') {
-    const recorder = (req, _res, next) => {
-      try {
-        if (req.originalUrl && !req.originalUrl.startsWith(MOUNT_PATH)) {
-          lastBrowserHit = { app, origin: getOrigin(req), at: Date.now() }
-        }
-      } catch {}
-      next()
+  // 统一放一个分发函数并插到 Express 栈最前面，避免被锅巴 ErrorController 的 *splat 兜底 404 抢先匹配
+  const dispatcher = (req, res, next) => {
+    const rawUrl = req.originalUrl || req.url || ''
+    const parsed = new URL(rawUrl, 'http://localhost')
+    const pathname = parsed.pathname.replace(/\/+$/, '')
+    const method = req.method
+    const key = parsed.searchParams.get('key')
+
+    if (method === 'GET' && pathname.endsWith('/qqbot-scan')) {
+      return sendHtml(res, QR_PAGE_HTML)
     }
-    app.use(recorder)
-    const stack = (app._router || app.router)?.stack
-    if (Array.isArray(stack) && stack.length) stack.unshift(stack.pop())
+    if (method === 'GET' && pathname.endsWith('/qqbot-scan/api/state')) {
+      return sendJson(res, 200, getPanelSessionSnapshot(key))
+    }
+    if (method === 'POST' && pathname.endsWith('/qqbot-scan/api/start')) {
+      return readBody(req).then(body => {
+        const s = createOrGetPanelSession({ forceNew: !!body.force })
+        sendJson(res, 200, { ok: true, key: s.key, state: getPanelSessionSnapshot(s.key) })
+      }).catch(err => sendJson(res, 500, { ok: false, error: err.message }))
+    }
+    if (method === 'POST' && pathname.endsWith('/qqbot-scan/api/refresh')) {
+      return readBody(req).then(body => {
+        const k = body.key || key
+        if (!k || getPanelSessionSnapshot(k).phase === 'not_found') {
+          return sendJson(res, 403, { ok: false, error: '无效会话' })
+        }
+        refreshPanelSession(k)
+        sendJson(res, 200, { ok: true, state: getPanelSessionSnapshot(k) })
+      })
+    }
+    if (method === 'POST' && pathname.endsWith('/qqbot-scan/api/cancel')) {
+      return readBody(req).then(body => {
+        const k = body.key || key
+        if (!k || getPanelSessionSnapshot(k).phase === 'not_found') {
+          return sendJson(res, 403, { ok: false, error: '无效会话' })
+        }
+        cancelPanelSession(k)
+        sendJson(res, 200, { ok: true, state: getPanelSessionSnapshot(k) })
+      })
+    }
+
+    // 记录浏览器请求来源 origin（只读不动响应）
+    try {
+      if (req.headers.host) lastBrowserHit = { app, origin: getOrigin(req), at: Date.now() }
+    } catch {}
+    next()
   }
 
-  app.get(MOUNT_PATH, (_req, res) => sendHtml(res, QR_PAGE_HTML))
-  app.get(MOUNT_PATH + '/api/state', (req, res) => {
-    sendJson(res, 200, getPanelSessionSnapshot(req.query?.key))
-  })
+  app.use(dispatcher)
+  const stack = (app._router || app.router)?.stack
+  if (Array.isArray(stack) && stack.length) stack.unshift(stack.pop())
 
-  app.post(MOUNT_PATH + '/api/start', async (req, res) => {
-    try {
-      const body = await readBody(req)
-      const s = createOrGetPanelSession({ forceNew: !!body.force })
-      sendJson(res, 200, { ok: true, key: s.key, state: getPanelSessionSnapshot(s.key) })
-    } catch (err) {
-      sendJson(res, 500, { ok: false, error: err.message })
-    }
-  })
-  app.post(MOUNT_PATH + '/api/refresh', async (req, res) => {
-    const body = await readBody(req)
-    const key = body.key || req.query?.key
-    if (!key || getPanelSessionSnapshot(key).phase === 'not_found') {
-      sendJson(res, 403, { ok: false, error: '无效会话' })
-      return
-    }
-    refreshPanelSession(key)
-    sendJson(res, 200, { ok: true, state: getPanelSessionSnapshot(key) })
-  })
-  app.post(MOUNT_PATH + '/api/cancel', async (req, res) => {
-    const body = await readBody(req)
-    const key = body.key || req.query?.key
-    if (!key || getPanelSessionSnapshot(key).phase === 'not_found') {
-      sendJson(res, 403, { ok: false, error: '无效会话' })
-      return
-    }
-    cancelPanelSession(key)
-    sendJson(res, 200, { ok: true, state: getPanelSessionSnapshot(key) })
-  })
-
-  app.__qqBotScanMounted = true
+  app.__qqBotScanDispatcher = dispatcher
   return true
 }
 
