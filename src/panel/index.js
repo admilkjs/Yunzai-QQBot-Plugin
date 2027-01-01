@@ -27,12 +27,14 @@ function toPanelData () {
 
 async function setConfigData (data, { Result }) {
   try {
+    const allowedRoots = new Set(['permission', 'toQRCode', 'toCallback', 'hideGuildRecall', 'groupIncreaseMsg', 'oneKeySendGroupMsg', 'toQQUin', 'toImg', 'callStats', 'userStats', 'nativeMarkdown', 'markdown', 'sendButton', 'filterLog', 'simplifiedSdkLog', 'materialImage', 'imageLength', 'sep', 'bus', 'file', 'bot', 'scan', 'dauDB'])
     for (const [key, value] of Object.entries(data || {})) {
-      if (key.startsWith('panel.')) continue
+      if (key.startsWith('panel') || value === undefined || key === 'token') continue
+      const rootKey = key.split('.')[0]
+      if (!allowedRoots.has(rootKey)) continue
       let val = value
       if (key === 'dauDB') val = value === 'off' || value === 'false' ? false : value
       if (key === 'bot.maxRetry') val = Number(value) > 0 ? Number(value) : Infinity
-      if (key === 'sep' && value === undefined) continue
       setPath(config, key.split('.'), val)
     }
     if (config.permission && !['master', 'owner', 'admin', 'all'].includes(config.permission)) {

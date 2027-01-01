@@ -140,6 +140,7 @@ npm install
 
 - **不丢注释**：面板保存通过 YAML AST 按路径写入 `config/QQBot.yaml`，保留默认模板和所有已有的中文注释，也不会覆盖面板未涉及的其他自定义键。
 - **不会写脏配置**：`panel.*` 前缀的表单辅助字段（如重连目标输入框、状态快照框）仅作界面交互，保存时会被自动过滤，不会写进 YAML。
+- **账号防误清空保护**：面板保存和运行期保存不会把非空 `token` 列表覆盖成空数组（遇到面板空子表单或旧内存空数组时自动保留磁盘账号并打警告日志，防止手工改 YAML 后被旧内存覆盖、重启丢号）。删除单个账号可用 `#QQBot设置完整token` 指令；需要清空全部账号时直接手动改 `QQBot.yaml` 的 `token: []` 再重启即可。`panel` 辅助块和 `undefined` 值也不会再写进 YAML。
 - **实时生效 vs 重启/重连生效**：
   - **立即生效**：权限、各类开关、`nativeMarkdown` / `markdown` 模式覆盖、`materialImage` / `imageLength`、文件策略、日志过滤等。
   - **需重启或重连后生效**：`token` 账号列表变更、`bot.sandbox` / `bot.maxRetry` / `bot.timeout`、新增 `bus` 中转、`dauDB` 存储引擎切换等。

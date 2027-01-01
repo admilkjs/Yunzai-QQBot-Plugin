@@ -38,7 +38,8 @@ export function listAccounts (plugin) {
 
 export async function saveToken (plugin, adapter) {
   const token = plugin.e.msg.replace(/^#q+bot设置/i, '').trim()
-  if (config.token.includes(token)) {
+  const isDelete = config.token.includes(token)
+  if (isDelete) {
     config.token = config.token.filter(t => t !== token)
     plugin.reply(`账号已删除，重启后生效，共${config.token.length}个账号`, true)
   } else {
@@ -47,7 +48,7 @@ export async function saveToken (plugin, adapter) {
       plugin.reply(`账号已连接，共${config.token.length}个账号`, true)
     } else { plugin.reply('账号连接失败', true); return false }
   }
-  await adapter.saveConfig()
+  await adapter.saveConfig({ allowTokenClear: isDelete })
 }
 
 export async function saveMarkdown (plugin, adapter) {

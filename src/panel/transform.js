@@ -16,8 +16,10 @@ export function toPanelExtra (cfg) {
 }
 
 export function applyPanelData (config, data) {
-  if (data['panel.tokens']) {
-    const rows = data['panel.tokens']
+  const tokenRows = data['panel.tokens'] ?? data.panel?.tokens
+  if (Array.isArray(tokenRows) && tokenRows.length > 0) {
+    const rows = tokenRows.filter((r) => r && typeof r === 'object')
+    if (!rows.length) return null
     for (const r of rows) {
       if (!cleanStr(r.id) || !cleanStr(r.appid) || !cleanStr(r.token) || !cleanStr(r.secret)) {
         return '账号子表单中存在未填完整的行：QQ、AppID、Token、AppSecret 均为必填'

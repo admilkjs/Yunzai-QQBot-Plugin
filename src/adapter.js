@@ -341,8 +341,8 @@ export class QQBotAdapter {
   async load () {
     return conn.load({ adapter: this })
   }
-  async saveConfig () {
-    return configSave()
+  async saveConfig (opts) {
+    return configSave(opts)
   }
 }
 

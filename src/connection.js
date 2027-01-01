@@ -272,6 +272,7 @@ export async function connect (ctx, token, profileIndex = null) {
 
 export async function load (ctx) {
   for (const token of config.token || []) {
+    if (typeof token !== 'string' || !token.includes(':')) continue
     await new Promise((resolve) => {
       ctx.adapter.connect(token).then(resolve, (err) => {
         logger.error('[QQBot] 连接失败：', err)
