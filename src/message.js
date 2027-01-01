@@ -55,9 +55,19 @@ async function buildRaw (ctx, data, msg) {
   let content = ''
   let reply
   const items = (Array.isArray(msg) ? msg : [msg]).map(norm)
-  const preImages = await Promise.all(
-    items.map(i => (i.type === 'image' ? adapter.makeImage(i.file, data) : Promise.resolve(null))),
-  )
+  const useMaterial = config.materialImage !== false
+  const mdImages = useMaterial
+    ? await Promise.all(
+      items.map(i => (i.type === 'image'
+        ? adapter.makeMarkdownImage(data, i.file, i.summary).then(res => ({ ok: true, res })).catch(err => ({ ok: false, err }))
+        : Promise.resolve(null))),
+    )
+    : []
+  const fallbackImages = new Map()
+  const getFallbackImage = async (idx, file) => {
+    if (!fallbackImages.has(idx)) fallbackImages.set(idx, await adapter.makeImage(file, data))
+    return fallbackImages.get(idx)
+  }
   const qrPromises = []
 
   for (let idx = 0; idx < items.length; idx++) {
@@ -88,7 +98,15 @@ async function buildRaw (ctx, data, msg) {
         break
       }
       case 'image':
-        messages.push([makeImageSeg(preImages[idx] ?? i.file)])
+        if (useMaterial) {
+          const r = mdImages[idx]
+          if (r?.ok) {
+            content += r.res.md
+            break
+          }
+          Bot.makeLog('warn', ['官方图片素材上传失败，回退 base64/Buffer 独立图片发送', r?.err?.message || '未知错误'], data?.self_id)
+        }
+        messages.push([makeImageSeg(await getFallbackImage(idx, i.file))])
         break
       case 'markdown':
         if (typeof i.data === 'object') messages.push([{ type: 'markdown', ...i.data }])

@@ -63,10 +63,14 @@ filterLog: {}
 # 是否简化 SDK 日志：true 时不打印 recv from ...，发送日志简化为 send to Group(xxx): <markdown><button>
 simplifiedSdkLog: false
 
-# 图片 base64 与 Buffer 发送的分界阈值（单位 MB，支持小数如 0.5，默认 3）
-# 不超过该体积的图片转成 base64:// 发送；超过则直接传 Buffer，避免超大 base64 字符串占内存
-# 所有图片均通过 qq-official-bot 的 segment.image 走官方富媒体上传（无需图床、无需公网 URL）
-# 也可发送 `#QQBot图片限制3` 修改
+# 原生 Markdown 图片使用 QQ 官方「素材管理」内嵌（默认 true）：
+# 开启后图片通过 SDK uploadMaterialImage 上传到官方素材库，拿到 qqbot-media:// 链接直接写进 Markdown 图文混排
+# 无需第三方图床、无需公网 URL；相同图片按 MD5 缓存不重复上传
+# 若关闭、图片超 10MB/格式不支持、或超过单机器人 100 张素材配额，自动回退 segment.image（base64/Buffer）独立发送
+materialImage: true
+
+# 非素材内嵌分支（legacy 普通消息、materialImage 关闭或失败回退）的 base64 与 Buffer 分界阈值（单位 MB，默认 3）
+# 不超过该体积转 base64:// 发送，超过直接传 Buffer；也可发送 `#QQBot图片限制3` 修改
 imageLength: 3
 
 # 自定义内部分隔符（留空自动：Windows 使用私有 Unicode 字符，其他系统使用冒号 :）

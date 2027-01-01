@@ -39,7 +39,7 @@
 | **多场景收发**      | 群聊、C2C 好友私聊、频道子频道、频道私聊（DMS）；支持文本、图片、语音（silk/ffmpeg 转码）、视频、表情、按钮、文件                                            |
 | **引用与回复修复**  | 普通回复通过 `msg_id`（`source.id`）发送，`event_` 回调回复通过 `event_id` 发送；自动限制 **300 秒被动回复窗口**，避免「消息 ID 过期」报错                   |
 | **Markdown 多模式** | 默认统一使用**原生 Markdown**（`markdown.content` 文本 + 按钮键盘，图片单独作为原生图片段发送），无需模板；支持按机器人切换 `legacy` 普通消息，发送失败自动降级普通消息 |
-| **图片链路**        | 统一使用 `qq-official-bot` 的 `segment.image` 走官方富媒体上传：**默认 base64**，超过 `imageLength`（默认 3MB）自动改用 **Buffer**，无需图床、无需公网 URL、不依赖 `sharp` |
+| **图片链路**        | 原生 Markdown 模式下图片默认调用 QQ 官方「素材管理」（`uploadMaterialImage`）上传到平台素材库，以 `qqbot-media://` 链接内嵌进 Markdown 图文混排，无需第三方图床；失败时自动回退 `segment.image`（base64/Buffer）官方分片上传 |
 | **文件链路**        | 支持 URL 直传、Base64 上传、分片上传与自动降级；支持强制分片参数、自动推断文件名、合并撤回 ID                                                                |
 | **统计与过滤**      | DAU / 日活趋势截图（`#QQBotDAU`、`#QQBotDAUpro`）、插件调用统计、用户留存统计（LevelDB）、前台日志精确过滤                                                   |
 | **面板与配置**      | 基于锅巴面板渲染；`config/QQBot.yaml` 自带详尽中文注释，面板保存不丢注释，普通选项实时生效                                                                   |
@@ -120,7 +120,7 @@ npm install
 | :--- | :--- |
 | **基础与权限** | `permission`（`Select`）、分隔符 `sep`（`Input`），以及二维码、按钮回调、`toQQUin`、`toImg`、按钮开关、入群欢迎、一键群发等一组 `Switch` |
 | **账号与连接** | 账号子表单 `panel.tokens`（`GSubForm` + `InputPassword` + `Switch`）、WS 中转站（`GSubForm`）、SDK 连接参数（`GCollapse`），以及下方「扫码添加 QQBot」配置区 |
-| **Markdown 与图片** | 默认原生 Markdown 开关（`Switch`）、单机器人 `raw`/`legacy` 模式覆盖（`GSubForm` + `Select`）、图片 Buffer 阈值 `imageLength`（`InputNumber`） |
+| **Markdown 与图片** | 默认原生 Markdown 开关（`Switch`）、单机器人 `raw`/`legacy` 模式覆盖（`GSubForm` + `Select`）、官方素材内嵌开关 `materialImage`（`Switch`）、回退 Buffer 阈值 `imageLength`（`InputNumber`） |
 | **文件发送** | 文件策略 `Switch` 组 + 高级文件选项（`GCollapse` 内 `Switch`） |
 | **统计与过滤** | `dauDB` 单选组（`RadioGroup`）、调用/用户统计 `Switch`，以及按机器人配置过滤文本的 `GSubForm`（关键词用 `Select` `mode: 'tags'`，支持逗号/空格分隔输入） |
 | **状态与维护** | SDK 日志级别 `bot.logLevel`（`Select`）、简化日志 `simplifiedSdkLog`（`Switch`）、断线自动重连 `bot.autoReconnect`（`Switch`）以及心跳间隔、重连间隔（`GCollapse` 内 `InputNumber`）等真实生效的维护参数 |
@@ -141,7 +141,7 @@ npm install
 - **不丢注释**：面板保存通过 YAML AST 按路径写入 `config/QQBot.yaml`，保留默认模板和所有已有的中文注释，也不会覆盖面板未涉及的其他自定义键。
 - **不会写脏配置**：`panel.*` 前缀的表单辅助字段（如重连目标输入框、状态快照框）仅作界面交互，保存时会被自动过滤，不会写进 YAML。
 - **实时生效 vs 重启/重连生效**：
-  - **立即生效**：权限、各类开关、`nativeMarkdown` / `markdown` 模式覆盖、`imageLength`、文件策略、日志过滤等。
+  - **立即生效**：权限、各类开关、`nativeMarkdown` / `markdown` 模式覆盖、`materialImage` / `imageLength`、文件策略、日志过滤等。
   - **需重启或重连后生效**：`token` 账号列表变更、`bot.sandbox` / `bot.maxRetry` / `bot.timeout`、新增 `bus` 中转、`dauDB` 存储引擎切换等。
 
 ---
@@ -180,7 +180,8 @@ npm install
 | `permission`          | `master` | 管理指令权限（`master` / `owner` / `admin` / `all`）                |
 | `toQRCode`            | `true`   | 文本链接自动转二维码图片+按钮（可在 YAML 改为正则字符串自定义匹配） |
 | `toCallback`          | `true`   | 回调按钮触发时是否转为普通指令消息                                  |
-| `imageLength`         | `3`      | 图片 base64 / Buffer 分界阈值（MB），超过该体积直接传 Buffer         |
+| `materialImage`       | `true`   | Markdown 图片是否上传到 QQ 官方素材库并内嵌 `qqbot-media://` 链接     |
+| `imageLength`         | `3`      | 回退直传图片的 base64 / Buffer 分界阈值（MB），超过走 Buffer         |
 | `sendButton`          | `true`   | 非 MD 消息是否发送按钮键盘                                          |
 | `simplifiedSdkLog`    | `false`  | 简化 SDK 收发日志，减少刷屏                                         |
 | `sep`                 | `''`     | 内部分隔符（留空自动判断，勿随意改动）                              |
@@ -207,6 +208,7 @@ markdown: {}
 sendButton: true
 filterLog: {}
 simplifiedSdkLog: false
+materialImage: true
 imageLength: 3
 sep: ''
 
@@ -329,13 +331,13 @@ bus:
 
 
 <details>
-<summary><b>Q：图片现在是怎么发送的？还需要配置公网 URL 或图床吗？</b></summary>
+<summary><b>Q：图片现在是怎么发送的？为什么有时变成独立图片消息？</b></summary>
 
-不需要图床，也不要求 `server.yaml` 配置公网 URL。所有图片统一构造成 `qq-official-bot` 的 `segment.image`：
+插件已移除全部第三方图床，改用 **QQ 官方「素材管理」**（对应 SDK 内置的 `uploadMaterialImage`）：
 
-1. 插件先把本地路径 / `file://` / 网络 URL / `base64://` / `Buffer` 图片读成二进制（网络下载带 15 秒超时）；
-2. 不超过 `imageLength`（默认 3MB）的图片转成 `base64://` 字符串，超过的直接传 `Buffer`（省去大字符串 base64 编码开销）；
-3. SDK 收到后走 QQ 官方富媒体上传接口（v2 群聊/单聊走分片上传拿 `file_info` 再发 `msg_type:7`，频道走 multipart 上传），完全不依赖外部图床或 QQ 拉取你的内网地址。发送日志中图片内容已做脱敏摘要，不会打印整段 base64。
+1. **原生 Markdown 模式 + `materialImage: true`（默认）**：图片二进制上传到 QQ 官方素材库，拿到平台返回的 `qqbot-media://image/v1/...` 链接，以 `![desc #宽px #高px](qqbot-media://...)` 内嵌进 `markdown.content`，**文字和图片在同一张原生 Markdown 卡片里混排**，发送时由 QQ 平台自动转存，不依赖任何公网图床 URL。
+2. **缓存与配额**：`qqbot-media://` 链接绑定单个机器人，且每个机器人最多同时保存 100 张素材（90 天未被引用自动过期，每次引用自动续期）。插件内置按「机器人 + 图片 MD5」的缓存，重复图片不会重复上传占用配额。
+3. **自动回退场景**：`materialImage` 关闭、切到 `legacy` 普通消息模式、图片超过 10MB/格式不在 png/jpeg/gif/webp 内、或遇到 100 张配额上限等上传失败时，自动改用 `segment.image`（不超过 `imageLength` 默认 3MB 转 `base64://`，超过传 `Buffer`）作为独立图片消息发送，保证消息送达。
 
 </details>
 

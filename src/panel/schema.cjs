@@ -285,10 +285,16 @@ function buildSchemas () {
       },
     },
     divider('图片发送'),
+    sw(
+      'materialImage',
+      'Markdown 官方素材内嵌（materialImage）',
+      '开启后图片上传到 QQ 官方素材库（上限 100 张/机器人），以 qqbot-media:// 链接内嵌进 Markdown 图文混排；失败或关闭时自动回退 base64/Buffer 独立图片',
+      true,
+    ),
     num(
       'imageLength',
       '图片 Buffer 阈值（MB）',
-      '图片统一通过 segment.image 走官方富媒体上传：不超过该体积转 base64 发送，超过直接传 Buffer，无需图床或公网 URL',
+      '回退直传分支（legacy / 素材内嵌关闭或失败）的阈值：不超过该体积转 base64 发送，超过直接传 Buffer',
       { min: 0.1, step: 0.5, precision: 2, placeholder: '默认 3（MB）' },
       { defaultValue: 3 },
     ),

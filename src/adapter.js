@@ -6,6 +6,7 @@ import { encode as encodeSilk } from 'silk-wasm'
 import { config, configSave } from './config.js'
 import { Handler } from './utils.js'
 import { normalizeFileSegment } from './media/file.js'
+import { uploadMaterialImage, imageDimensions } from './media/material.js'
 import * as msg from './message.js'
 import * as ses from './session.js'
 import * as evt from './event.js'
@@ -97,6 +98,18 @@ export class QQBotAdapter {
       Bot.makeLog('debug', ['图片转 base64/Buffer 失败，交由 SDK 处理原值', err.message], data?.self_id)
     }
     return file
+  }
+
+  async makeMarkdownImage (data, file, summary = '图片') {
+    const buffer = await readImageBuffer(file)
+    const botSdk = data.bot?.sdk || Bot[data.self_id]?.sdk
+    const { url, cached } = await uploadMaterialImage(botSdk, data.self_id, buffer)
+    const size = imageDimensions(buffer)
+    const md = botSdk.materialService?.imageMarkdown
+      ? botSdk.materialService.imageMarkdown(url, summary, size?.width, size?.height)
+      : `![${summary}](${url})`
+    if (cached) Bot.makeLog('debug', ['Markdown 图片素材命中缓存', summary], data.self_id)
+    return { md }
   }
 
   collectFileMessage (data, fileSegment) {
